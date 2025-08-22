@@ -116,6 +116,7 @@ class CameraHMR(pl.LightningModule):
         b = batch['box_size']
         img_h = batch['img_size'][:,0]
         img_w = batch['img_size'][:,1]
+        batch['cam_int'] = batch['cam_int'].clamp(0, 10000)
         if train:
             cam_intrinsics = batch['cam_int']
             fl_h = cam_intrinsics[:,0,0]
@@ -134,6 +135,19 @@ class CameraHMR(pl.LightningModule):
         # Original
         bbox_info = torch.stack([cx - img_w / 2., cy - img_h / 2., b],
                                 dim=-1)
+        # right before bbox_info divisions ------------------------------------------------------------
+        eps = 1e-6
+        cam00 = cam_intrinsics[:, 0, 0]
+        if not torch.isfinite(cam00).all() or (cam00.abs() < eps).any():
+            raise RuntimeError(f"Bad cam00 at step {self.global_step}: min={cam00.min()} max={cam00.max()}")
+
+        if not torch.isfinite(batch['box_size']).all() or (batch['box_size'].abs() < eps).any():
+            raise RuntimeError(f"Bad box_size at step {self.global_step}")
+
+        if not torch.isfinite(batch['img_size']).all() or (batch['img_size'] == 0).any():
+            raise RuntimeError(f"Bad img_size at step {self.global_step}")
+        # ----------------------------------------------------------------------------------------------
+
         bbox_info[:, :2] = bbox_info[:, :2] / cam_intrinsics[:, 0, 0].unsqueeze(-1)   # [-1, 1]
         bbox_info[:, 2] = (bbox_info[:, 2] / cam_intrinsics[:, 0, 0])  # [-1, 1]
 
@@ -296,7 +310,7 @@ class CameraHMR(pl.LightningModule):
             loss += self.cfg.LOSS_WEIGHTS['VERTS_2D_NORM'] * loss_proj_vertices_norm 
 
         if self.cfg.LOSS_WEIGHTS['KEYPOINTS_2D_CROP']:
-
+            
             gt_keypoints_2d = batch['keypoints_2d'].clone()
             pred_keypoints_2d_cropped = trans_points2d_parallel(pred_keypoints_2d, batch['_trans'])
             pred_keypoints_2d_cropped = pred_keypoints_2d_cropped/ self.cfg.MODEL.IMAGE_SIZE - 0.5
@@ -328,6 +342,9 @@ class CameraHMR(pl.LightningModule):
             loss_trans = self.trans_loss(pred_trans, gt_trans)
             loss += self.cfg.LOSS_WEIGHTS['TRANS_LOSS'] * loss_trans
 
+        if torch.isnan(loss_keypoints_2d_cropped).any():
+            import ipdb; ipdb.set_trace()
+        
         losses = dict(loss=loss.detach(),
                       loss_keypoints_3d=loss_keypoints_3d.detach(),
                       loss_vertices=loss_vertices.detach(),
