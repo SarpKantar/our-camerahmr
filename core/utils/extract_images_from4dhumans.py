@@ -51,7 +51,7 @@ if __name__ == "__main__":
     end_index = sys.argv[2]
 
     # Define the URL template and output directory
-    tar_url_template = "data/4DHumans/{0..{1}}.tar" #Download from 4D-Humans website
+    tar_url_template = "data/4DHumans/{{{0}..{1}}}.tar"
     output_dir = "data/training-images/insta"
 
     # Run the extraction function
