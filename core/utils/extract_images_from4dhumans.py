@@ -51,8 +51,8 @@ if __name__ == "__main__":
     end_index = sys.argv[2]
 
     # Define the URL template and output directory
-    tar_url_template = "data/hmr2_training_data/dataset_tars/insta-train-vitpose-replicate/{{{0}..{1}}}.tar" #Download from 4D-Humans website
-    output_dir = "data/training-images/insta"
+    tar_url_template = "data/hmr2_training_data/dataset_tars/aic-train-vitpose/{{{0}..{1}}}.tar" #Download from 4D-Humans website
+    output_dir = "data/training-images/aic"
 
     # Run the extraction function
     extract_images(start_index, end_index, tar_url_template, output_dir)
