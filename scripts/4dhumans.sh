@@ -1,13 +1,7 @@
 # Google drive links to download the training data
 dl() { gdown --continue --id "$1" -O "data/$2"; }
 
-dl 19e5w1x8JIJkYUT9TIPcFhQF1SXny_Qwz hmr2_training_data_part1.tar
 dl 10glv5LKLhqPHHpaWmvkg4wT3wSmL6E2f hmr2_training_data_part2.tar
-dl 19AJMbE0nKD6Lao22aAaPLngiuvrnxF5V hmr2_training_data_part3.tar
-dl 1ntyjT3-JbtDxoHqmCJzJ8JemMKxM78Xj hmr2_training_data_part4a.tar
-dl 1H1xBQqePHcayR65oRn3cnxdgau_WLrLD hmr2_training_data_part4b.tar
-dl 1TnYqqG-wQMfMjd0EHbMEqxDt8DXG3vbW hmr2_training_data_part4c.tar
-dl 1tY6N8RDtgWfHSnTLgUNfbGhPI5X9fMg9 hmr2_training_data_part4d.tar
 
 # Alternatively, consider using the dropbox links:
 #wget https://www.dropbox.com/sh/4y90ay6a6nki9v7/AACJetGWdtee9TP_ejmBMdKOa/hmr2_training_data_part1.tar
