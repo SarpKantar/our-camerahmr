@@ -16,6 +16,6 @@ gdown https://drive.google.com/uc?id=1tY6N8RDtgWfHSnTLgUNfbGhPI5X9fMg9 # hmr2_tr
 #wget https://www.dropbox.com/sh/4y90ay6a6nki9v7/AADYg_LKlGbjpjvrOQWoOgrna/hmr2_training_data_part4c.tar
 #wget https://www.dropbox.com/sh/4y90ay6a6nki9v7/AACARYZJMoxq9nS6cDMAL8Pya/hmr2_training_data_part4d.tar
 
-for f in hmr2_training_data_part*.tar; do
+for f in data/hmr2_training_data_part*.tar; do
     tar --warning=no-unknown-keyword --exclude=".*" -xvf $f
 done
