@@ -364,6 +364,15 @@ class CameraHMR(pl.LightningModule):
     def training_step(self, joint_batch: Dict, batch_idx: int) -> Dict:
 
         batch = joint_batch['img']
+        # print one sample path from the dataset (rank 0, first step only)
+        if self.global_step == 0 and getattr(self.trainer, "is_global_zero", True):
+            try:
+                names = batch.get('imgname', None)
+                if names is not None and len(names) > 0:
+                    log.info(f"[Sample TRAIN file] {names[0]}")
+            except Exception as e:
+                log.warning(f"Could not print train sample path: {e}")
+                
         # mocap_batch = joint_batch['mocap']
         optimizer = self.optimizers(use_pl_optimizer=True)
         # if self.cfg.LOSS_WEIGHTS.ADVERSARIAL > 0:
