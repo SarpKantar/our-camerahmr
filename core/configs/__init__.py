@@ -98,6 +98,8 @@ DATASET_FILES = [
         'zoom-suburbd-hair-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels/20221024_10_100_batch01handhair_zoom_suburb_d_30fps.npz'),
         'static-gym-hair-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels/20221024_3-10_100_batch01handhair_static_highSchoolGym_30fps.npz'),
         'orbit-stadium-bmi-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels/20221019_3-8_250_highbmihand_orbit_stadium_6fps.npz'),
+        'zoom-suburbb-frameocc-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels/20221018_1_250_batch01hand_zoom_suburb_b_6fps.npz'),
+
 
     }
 ]
