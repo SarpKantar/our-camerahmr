@@ -35,8 +35,8 @@ class DatasetTrain(Dataset):
         self.img_dir = DATASET_FOLDERS[dataset] 
         self.data = np.load(DATASET_FILES[is_train][dataset], allow_pickle=True)
         self.imgname = self.data['imgnames']
-        self.scale = self.data['scale']
-        self.center = self.data['center']
+        self.scale = self.data['scales']
+        self.center = self.data['centers']
         if 'pose_cam' in self.data:
             self.body_pose = self.data['pose_cam'][:, :NUM_PARAMS_SMPL*3].astype(np.float) #Change 24 
         elif 'pose' in self.data:
