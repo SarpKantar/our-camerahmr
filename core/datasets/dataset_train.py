@@ -34,7 +34,7 @@ class DatasetTrain(Dataset):
 
         self.img_dir = DATASET_FOLDERS[dataset] 
         self.data = np.load(DATASET_FILES[is_train][dataset], allow_pickle=True)
-        self.imgname = self.data['imgname']
+        self.imgname = self.data['imgnames']
         self.scale = self.data['scale']
         self.center = self.data['center']
         if 'pose_cam' in self.data:
