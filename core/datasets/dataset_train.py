@@ -37,8 +37,8 @@ class DatasetTrain(Dataset):
         self.imgname = self.data['imgnames']
         self.scale = self.data['scales']
         self.center = self.data['centers']
-        if 'pose_cam' in self.data:
-            self.body_pose = self.data['pose_cam'][:, :NUM_PARAMS_SMPL*3].astype(np.float) #Change 24 
+        if 'poses_cam' in self.data:
+            self.body_pose = self.data['poses_cam'][:, :NUM_PARAMS_SMPL*3].astype(np.float) #Change 24 
         elif 'pose' in self.data:
             self.body_pose = self.data['pose'][:, :NUM_PARAMS_SMPL*3].astype(np.float) #Change 24 
         else:
@@ -46,7 +46,7 @@ class DatasetTrain(Dataset):
 
         if self.body_pose.shape[1] == NUM_PARAMS_SMPL:
             self.body_pose = self.body_pose.reshape(-1,NUM_PARAMS_SMPL*3)      
-        self.betas = self.data['shape'].astype(np.float)[:,:NUM_BETAS] 
+        self.betas = self.data['betas'].astype(np.float)[:,:NUM_BETAS] 
         self.cam_int = self.data['cam_int']
         self.keypoints = self.data['gtkps'][:,:NUM_JOINTS]
         self.length = self.scale.shape[0]
