@@ -18,7 +18,7 @@ from .smpl_family.renderer_pyrd import Renderer
 log = get_pylogger(__name__)
 
 DEBUG = True
-DEBUG_FOLDER = '/home/mkocabas/projects/our-camerahmr/logs/bedlam_prep_debug_images'
+DEBUG_FOLDER = '/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images'
 os.makedirs(DEBUG_FOLDER, exist_ok=True)
 
 class DatasetTrain(Dataset):
