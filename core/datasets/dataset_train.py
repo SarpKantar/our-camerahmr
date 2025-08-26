@@ -13,7 +13,7 @@ from torchvision.transforms import Normalize
 
 import smplx
 from ..constants import NUM_PARAMS_SMPLX, SMPLX2SMPL, SMPLX_MODEL_DIR, SMPL_MODEL_DIR
-from smpl_family.renderer_pyrd import Renderer
+from .smpl_family.renderer_pyrd import Renderer
 
 log = get_pylogger(__name__)
 
