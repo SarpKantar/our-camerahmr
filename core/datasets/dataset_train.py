@@ -103,7 +103,7 @@ class DatasetTrain(Dataset):
         item['betas'] = self.betas[index]
 
         smpl_params = {'global_orient': self.body_pose[index][:3].astype(np.float32),
-                    'body_pose': self.body_pose[index][3:].astype(np.float32),
+                    'body_pose': self.body_pose[index][3:66].astype(np.float32),
                     'betas': self.betas[index].astype(np.float32)
                     }
         item['smpl_params'] = smpl_params
@@ -157,7 +157,7 @@ class DatasetTrain(Dataset):
 
             # ---- Build SMPL-X verts for this item ----
             model = self.smplx_gt_neutral
-            import ipdb; ipdb.set_trace()
+      
             go = torch.from_numpy(item['smpl_params']['global_orient']).float().unsqueeze(0)  # (1,3)
             bp = torch.from_numpy(item['smpl_params']['body_pose']).float().unsqueeze(0)      # (1, 63 for SMPL, 63+hands if present)
             bet = torch.from_numpy(item['smpl_params']['betas']).float().unsqueeze(0)         # (1,B)
