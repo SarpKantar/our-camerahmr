@@ -18,7 +18,7 @@ from .smpl_family.renderer_pyrd import Renderer
 log = get_pylogger(__name__)
 
 DEBUG = True
-DEBUG_FOLDER = '/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images'
+DEBUG_FOLDER = '/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images_generated'
 os.makedirs(DEBUG_FOLDER, exist_ok=True)
 
 class DatasetTrain(Dataset):
@@ -103,7 +103,7 @@ class DatasetTrain(Dataset):
         item['betas'] = self.betas[index]
 
         smpl_params = {'global_orient': self.body_pose[index][:3].astype(np.float32),
-                    'body_pose': self.body_pose[index][3:66].astype(np.float32),
+                    'body_pose': self.body_pose[index][3:].astype(np.float32),
                     'betas': self.betas[index].astype(np.float32)
                     }
         item['smpl_params'] = smpl_params
@@ -159,7 +159,7 @@ class DatasetTrain(Dataset):
             model = self.smplx_gt_neutral
       
             go = torch.from_numpy(item['smpl_params']['global_orient']).float().unsqueeze(0)  # (1,3)
-            bp = torch.from_numpy(item['smpl_params']['body_pose']).float().unsqueeze(0)      # (1, 63 for SMPL, 63+hands if present)
+            bp = torch.from_numpy(item['smpl_params']['body_pose'][:66]).float().unsqueeze(0)      # (1, 63 for SMPL, 63+hands if present)
             bet = torch.from_numpy(item['smpl_params']['betas']).float().unsqueeze(0)         # (1,B)
 
             # Optional translation: item['translation'] is 4 elements (cam_ext[:,3]); use first 3
