@@ -47,9 +47,9 @@ class DatasetTrain(Dataset):
         self.scale = self.data['scales']
         self.center = self.data['centers']
         if 'poses_cam' in self.data:
-            self.body_pose = self.data['poses_cam'][:, :NUM_PARAMS_SMPL*3].astype(np.float) #Change 24 
+            self.body_pose = self.data['poses_cam'][:, :NUM_PARAMS_SMPL*3].astype(np.float)
         elif 'pose' in self.data:
-            self.body_pose = self.data['pose'][:, :NUM_PARAMS_SMPL*3].astype(np.float) #Change 24 
+            self.body_pose = self.data['pose'][:, :NUM_PARAMS_SMPL*3].astype(np.float) 
         else:
             self.body_pose = np.zeros((len(self.imgname), NUM_PARAMS_SMPL*3), dtype=np.float32)  
 
@@ -131,8 +131,8 @@ class DatasetTrain(Dataset):
                 img = cv2.imread(image_path, cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
                 if img is None:
                     return  # silently skip missing files
-                #if self.rotate_flag:
-                #    img = cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE)
+                if self.rotate_flag:
+                    img = cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE)
 
                 h, w = img.shape[:2]
                 renderer = Renderer(
@@ -159,7 +159,7 @@ class DatasetTrain(Dataset):
             model = self.smplx_gt_neutral
       
             go = torch.from_numpy(item['smpl_params']['global_orient']).float().unsqueeze(0)  # (1,3)
-            bp = torch.from_numpy(item['smpl_params']['body_pose'][:66]).float().unsqueeze(0)      # (1, 63 for SMPL, 63+hands if present)
+            bp = torch.from_numpy(item['smpl_params']['body_pose'][:66]).float().unsqueeze(0)      # (1, 63)
             bet = torch.from_numpy(item['smpl_params']['betas']).float().unsqueeze(0)         # (1,B)
 
             # Optional translation: item['translation'] is 4 elements (cam_ext[:,3]); use first 3
