@@ -131,8 +131,8 @@ class DatasetTrain(Dataset):
                 img = cv2.imread(image_path, cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
                 if img is None:
                     return  # silently skip missing files
-                if self.rotate_flag:
-                    img = cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE)
+                #if self.rotate_flag:
+                #    img = cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE)
 
                 h, w = img.shape[:2]
                 renderer = Renderer(
