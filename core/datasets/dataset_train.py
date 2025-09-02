@@ -155,7 +155,7 @@ class DatasetTrain(Dataset):
                 dbg_img_path = get_dbg_img_path(image_path, 'full3d')
                 cv2.imwrite(dbg_img_path, front_view[:, :, ::-1])  # RGB->BGR
 
-            # ---- Build SMPL-X verts for this item ----
+            # ---- Build SMPL-X verts for this item -----
             model = self.smplx_gt_neutral
       
             go = torch.from_numpy(item['smpl_params']['global_orient']).float().unsqueeze(0)  # (1,3)
