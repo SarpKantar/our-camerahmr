@@ -102,13 +102,13 @@ class DatasetTrain(Dataset):
         item['betas'] = self.betas[index]
 
         smpl_params = {'global_orient': self.body_pose[index][:3].astype(np.float32),
-                    'body_pose': self.body_pose[index][3:].astype(np.float32),
+                    'body_pose': self.body_pose[index].astype(np.float32),
                     'betas': self.betas[index].astype(np.float32)
                     }
         item['smpl_params'] = smpl_params
-        item['translation'] = self.cam_ext[index][:, 3]
-        if 'trans_cam' in self.data.files:
-            item['translation'][:3] += self.trans_cam[index]
+        #item['translation'] = self.cam_ext[index][:, 3]
+        #if 'trans_cam' in self.data.files:
+        item['translation'] = self.trans_cam[index]
    
         #debug image
         if DEBUG:
