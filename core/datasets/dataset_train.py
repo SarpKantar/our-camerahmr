@@ -69,12 +69,11 @@ class DatasetTrain(Dataset):
             self.trans_cam = self.data['trans_cam']
         else:
             self.trans_cam = np.zeros((self.imgname.shape[0],3))
-            
+        
         self.smplx_gt_neutral = smplx.SMPLX(SMPLX_MODEL_DIR,
                                     gender='neutral')
         self.smplx_faces = np.asarray(getattr(self.smplx_gt_neutral, "faces", None))
 
-        
         log.info(f'Loaded {self.dataset} dataset, num samples {self.length}')
 
     def __getitem__(self, index):
@@ -110,7 +109,6 @@ class DatasetTrain(Dataset):
         item['translation'] = self.cam_ext[index][:, 3]
         if 'trans_cam' in self.data.files:
             item['translation'][:3] += self.trans_cam[index]
-        import ipdb; ipdb.set_trace()
             
         #debug image
         if DEBUG: 
@@ -157,7 +155,7 @@ class DatasetTrain(Dataset):
                 cv2.imwrite(dbg_img_path, front_view[:, :, ::-1])  # RGB->BGR
 
             # ---- Build SMPL-X verts for this item ----
-            model = self.smplx_gt_neutral
+            model = self.smplx_gt_neutral 
       
             go = torch.from_numpy(item['smpl_params']['global_orient']).float().unsqueeze(0)  # (1,3)
             bp = torch.from_numpy(item['smpl_params']['body_pose'][:63]).float().unsqueeze(0)      # (1, 63)
@@ -182,6 +180,7 @@ class DatasetTrain(Dataset):
 
             # Faces to match verts (SMPL-X)
             faces = self.smplx_faces
+           
             if faces is None:
                 # If faces aren’t available for some reason, skip rendering safely
                 faces = np.zeros((0, 3), dtype=np.int32)
@@ -189,7 +188,7 @@ class DatasetTrain(Dataset):
             # Call visualize
             visualize(
                 image_path=imgname,
-                verts=verts,
+                verts=verts + transl,
                 focal_length=focal_length,
                 smpl_faces=faces
             )
