@@ -72,7 +72,18 @@ class DatasetTrain(Dataset):
         
         self.smplx_gt_neutral = smplx.SMPLX(SMPLX_MODEL_DIR,
                                     gender='neutral')
-        self.smplx_faces = np.asarray(getattr(self.smplx_gt_neutral, "faces", None))
+        
+        def _get_smplx_faces(model):
+            f = getattr(model, 'faces', None)
+            if f is None:
+                f_t = getattr(model, 'faces_tensor', None)
+                if f_t is not None:
+                    f = f_t.detach().cpu().numpy()
+            if f is None:
+                raise RuntimeError("SMPL-X faces not found on model (faces/faces_tensor).")
+            return np.asarray(f, dtype=np.int32)
+
+        self.smplx_faces = _get_smplx_faces(self.smplx_gt_neutral)
 
         log.info(f'Loaded {self.dataset} dataset, num samples {self.length}')
 
@@ -102,7 +113,7 @@ class DatasetTrain(Dataset):
         item['betas'] = self.betas[index]
 
         smpl_params = {'global_orient': self.body_pose[index][:3].astype(np.float32),
-                    'body_pose': self.body_pose[index].astype(np.float32),
+                    'body_pose': self.body_pose[index][3:66].astype(np.float32),
                     'betas': self.betas[index].astype(np.float32)
                     }
         item['smpl_params'] = smpl_params
