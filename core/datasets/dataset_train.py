@@ -107,11 +107,11 @@ class DatasetTrain(Dataset):
                     }
         item['smpl_params'] = smpl_params
         item['translation'] = self.cam_ext[index][:, 3]
-        #if 'trans_cam' in self.data.files:
-        #    item['translation'][:3] += self.trans_cam[index]
+        if 'trans_cam' in self.data.files:
+            item['translation'][:3] += self.trans_cam[index]
    
         #debug image
-        if DEBUG: 
+        if DEBUG:
             def get_dbg_img_path(image_path, type):
                 dbg_img_path = os.path.join(
                     DEBUG_FOLDER,
@@ -126,73 +126,62 @@ class DatasetTrain(Dataset):
                     counter += 1
                 return dbg_img_path
 
-            def visualize(image_path, verts, focal_length, smpl_faces):
-                img = cv2.imread(image_path, cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
-                if img is None:
-                    return  # silently skip missing files
+            # --- Build SMPL-X inputs correctly ---
+            # Use the stored pose vector; only global_orient (0:3) + body_pose (3:66) are needed here.
+            pose_vec = self.body_pose[index].astype(np.float32)  # works whether 72 or 165; we only use [:66]
+            go_aa   = torch.from_numpy(pose_vec[:3]).float().unsqueeze(0)      # (1, 3)
+            body_aa = torch.from_numpy(pose_vec[3:66]).float().unsqueeze(0)    # (1, 63)
+
+            bet  = torch.from_numpy(self.betas[index]).float().unsqueeze(0)    # (1, B)
+
+            # Translation: use trans_cam ONLY (camera-space). If missing, fall back to zeros.
+            if 'trans_cam' in self.data.files:
+                transl_np = self.trans_cam[index].astype(np.float32)           # (3,)
+            else:
+                transl_np = np.zeros(3, dtype=np.float32)
+            transl = torch.from_numpy(transl_np).float().unsqueeze(0)          # (1, 3)
+
+            # Forward SMPL-X
+            model = self.smplx_gt_neutral
+            with torch.no_grad():
+                smplx_out = model(global_orient=go_aa, body_pose=body_aa, betas=bet, transl=transl)
+            verts = smplx_out.vertices[0]  # (V, 3) in camera coords
+
+            # Intrinsics & focal selection (swap axis when image is rotated 90°)
+            K  = np.asarray(self.cam_int[index]).astype(np.float32)
+            fx = float(K[0, 0]); fy = float(K[1, 1])
+            focal = fy if self.rotate_flag else fx
+
+            # Load image (and rotate if needed)
+            image_path = os.path.join(self.img_dir, self.imgname[index])
+            img = cv2.imread(image_path, cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
+            if img is None:
+                log.warning(f"[debug] missing image: {image_path}")
+            else:
                 if self.rotate_flag:
                     img = cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE)
 
                 h, w = img.shape[:2]
+                faces = np.asarray(getattr(model, "faces", None))
+                if faces is None:
+                    faces = np.zeros((0, 3), dtype=np.int32)
+
                 renderer = Renderer(
-                    focal_length=float(focal_length),
+                    focal_length=float(focal),
                     img_w=int(w),
                     img_h=int(h),
-                    faces=smpl_faces
+                    faces=faces
                 )
 
-                # verts: torch.Tensor (V,3) -> (1,V,3) numpy
-                v = verts
-                if v.ndim == 2:
-                    v = v.unsqueeze(0)
-                v_np = v.detach().cpu().numpy()
-
+                # Render overlay
                 front_view = renderer.render_front_view(
-                    v_np,
-                    bg_img_rgb=img[:, :, ::-1].copy()   # BGR->RGB
+                    verts.unsqueeze(0).detach().cpu().numpy(),
+                    bg_img_rgb=img[:, :, ::-1].copy()   # BGR->RGB for renderer
                 )
-                dbg_img_path = get_dbg_img_path(image_path, 'full3d')
-                cv2.imwrite(dbg_img_path, front_view[:, :, ::-1])  # RGB->BGR
 
-            # ---- Build SMPL-X verts for this item ----
-            model = self.smplx_gt_neutral 
-      
-            go = torch.from_numpy(item['smpl_params']['global_orient']).float().unsqueeze(0)  # (1,3)
-            bp = torch.from_numpy(item['smpl_params']['body_pose'][:63]).float().unsqueeze(0)      # (1, 63)
-            bet = torch.from_numpy(item['smpl_params']['betas']).float().unsqueeze(0)         # (1,B)
-
-            # Optional translation: item['translation'] is 4 elements (cam_ext[:,3]); use first 3
-            transl = None
-            if isinstance(item.get('translation', None), np.ndarray) and item['translation'].shape[0] >= 3:
-                transl = torch.from_numpy(item['translation'][:3]).float().unsqueeze(0)
-
-            # Forward SMPL-X
-            if transl is not None:
-                smplx_out = model(global_orient=go, body_pose=bp, betas=bet, transl=transl)
-            else:
-                smplx_out = model(global_orient=go, body_pose=bp, betas=bet)
-
-            verts = smplx_out.vertices[0]  # (V,3) torch
-
-            # Intrinsics -> focal length
-            K = np.asarray(self.cam_int[index]).astype(np.float32)
-            focal_length = float(K[0, 0])
-
-            # Faces to match verts (SMPL-X)
-            faces = self.smplx_faces
-           
-            if faces is None:
-                # If faces aren’t available for some reason, skip rendering safely
-                faces = np.zeros((0, 3), dtype=np.int32)
-
-            # Call visualize
-            visualize(
-                image_path=imgname,
-                verts=verts + transl,
-                focal_length=focal_length,
-                smpl_faces=faces
-            )
-            
+                out_path = get_dbg_img_path(image_path, 'full3d')
+                cv2.imwrite(out_path, front_view[:, :, ::-1])  # RGB->BGR back for disk
+                    
         
         img_patch_rgba = None
         img_patch_cv = None
