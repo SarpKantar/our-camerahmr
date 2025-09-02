@@ -109,7 +109,7 @@ class DatasetTrain(Dataset):
         item['translation'] = self.cam_ext[index][:, 3]
         if 'trans_cam' in self.data.files:
             item['translation'][:3] += self.trans_cam[index]
-            
+        import ipdb; ipdb.set_trace()
         #debug image
         if DEBUG: 
             def get_dbg_img_path(image_path, type):
