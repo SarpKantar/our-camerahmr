@@ -31,7 +31,7 @@ DATASET_FOLDERS = {
     # 'closeup-suburbb-bmi-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM/20221019_1_250_highbmihand_closeup_suburb_b_6fps/png'),
     # 'closeup-suburbc-bmi-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM/20221019_1_250_highbmihand_closeup_suburb_c_6fps/png'),
     
-    # bedlam single scene training 30 fps generated
+    # bedlam single scene training 30 fps generated images
     'closeup-suburba-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM_generated/20221011_1_250_batch01hand_closeup_suburb_a'),
     'closeup-suburbb-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM_generated/20221011_1_250_batch01hand_closeup_suburb_b'),
     'closeup-suburbc-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM_generated/20221011_1_250_batch01hand_closeup_suburb_c'),
