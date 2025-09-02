@@ -110,6 +110,7 @@ class DatasetTrain(Dataset):
         item['translation'] = self.cam_ext[index][:, 3]
         if 'trans_cam' in self.data.files:
             item['translation'][:3] += self.trans_cam[index]
+        import ipdb; ipdb.set_trace()
             
         #debug image
         if DEBUG: 
@@ -168,10 +169,10 @@ class DatasetTrain(Dataset):
                 transl = torch.from_numpy(item['translation'][:3]).float().unsqueeze(0)
 
             # Forward SMPL-X
-            #if transl is not None:
-            #    smplx_out = model(global_orient=go, body_pose=bp, betas=bet, transl=transl)
-            #else:
-            smplx_out = model(global_orient=go, body_pose=bp, betas=bet)
+            if transl is not None:
+                smplx_out = model(global_orient=go, body_pose=bp, betas=bet, transl=transl)
+            else:
+                smplx_out = model(global_orient=go, body_pose=bp, betas=bet)
 
             verts = smplx_out.vertices[0]  # (V,3) torch
 
