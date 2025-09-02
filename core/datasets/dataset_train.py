@@ -155,11 +155,11 @@ class DatasetTrain(Dataset):
                 dbg_img_path = get_dbg_img_path(image_path, 'full3d')
                 cv2.imwrite(dbg_img_path, front_view[:, :, ::-1])  # RGB->BGR
 
-            # ---- Build SMPL-X verts for this item -----
+            # ---- Build SMPL-X verts for this item ----
             model = self.smplx_gt_neutral
       
             go = torch.from_numpy(item['smpl_params']['global_orient']).float().unsqueeze(0)  # (1,3)
-            bp = torch.from_numpy(item['smpl_params']['body_pose']).float().unsqueeze(0)      # (1, 63)
+            bp = torch.from_numpy(item['smpl_params']['body_pose'][:63]).float().unsqueeze(0)      # (1, 63)
             bet = torch.from_numpy(item['smpl_params']['betas']).float().unsqueeze(0)         # (1,B)
 
             # Optional translation: item['translation'] is 4 elements (cam_ext[:,3]); use first 3
@@ -168,10 +168,10 @@ class DatasetTrain(Dataset):
                 transl = torch.from_numpy(item['translation'][:3]).float().unsqueeze(0)
 
             # Forward SMPL-X
-            if transl is not None:
-                smplx_out = model(global_orient=go, body_pose=bp, betas=bet, transl=transl)
-            else:
-                smplx_out = model(global_orient=go, body_pose=bp, betas=bet)
+            #if transl is not None:
+            #    smplx_out = model(global_orient=go, body_pose=bp, betas=bet, transl=transl)
+            #else:
+            smplx_out = model(global_orient=go, body_pose=bp, betas=bet)
 
             verts = smplx_out.vertices[0]  # (V,3) torch
 
