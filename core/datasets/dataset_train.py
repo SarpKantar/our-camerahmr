@@ -75,7 +75,7 @@ class DatasetTrain(Dataset):
             model_type='smplx',   # SMPL (72D) since you slice to NUM_PARAMS_SMPL*3
             gender='neutral',
             ext='npz',
-            num_betas=16,
+            num_betas=10,
             flat_hand_mean=True
         ).eval()
         self.smplx_faces = self.smplx.faces
@@ -105,7 +105,7 @@ class DatasetTrain(Dataset):
         go = torch.from_numpy(item['smpl_params']['global_orient']).float().view(1, 3)
         body = torch.from_numpy(item['smpl_params']['body_pose']).float().view(1, (NUM_PARAMS_SMPL - 3) * 3)
         bet = torch.from_numpy(item['betas']).float().view(1, -1)
-
+        import ipdb;ipdb.set_trace()
         out = self.smplx(global_orient=go, body_pose=body, betas=bet)  
         verts = out.vertices[0]  
         import ipdb;ipdb.set_trace()
