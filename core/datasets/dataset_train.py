@@ -112,7 +112,7 @@ class DatasetTrain(Dataset):
         verts = out.vertices[0]  
         
         # 4) camera-space translation (only first 3 entries)
-        t = torch.from_numpy(item['translation_visual'][:3]).float().view(1, 3)
+        t = torch.from_numpy(item['translation_visual']).float().view(1, 3)
         verts_cam = verts.unsqueeze(0) + t.unsqueeze(1)  
 
         # 5) render
