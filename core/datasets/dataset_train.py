@@ -213,6 +213,7 @@ class DatasetTrain(Dataset):
         
         # ---- usage (replacing your matplotlib block) ----
         p2d = project(verts_cam[None], K[None])
+        import ipdb; ipdb.set_trace()
         out_path = os.path.join(DEBUG_FOLDER, f"2d_{tag}_{os.path.basename(item['imgname'])}")
         visualize_2d_cv(img_rgb, p2d, out_path)  # set draw_idx=False to hide indices
         
