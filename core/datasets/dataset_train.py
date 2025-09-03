@@ -95,7 +95,7 @@ class DatasetTrain(Dataset):
         img = cv2.imread(item['imgname'], cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
         if img is None:
             return None
-        img = self._maybe_rotate(img)  
+        #img = self._maybe_rotate(img)  
         img_rgb = img[:, :, ::-1].copy()
         h, w = img_rgb.shape[:2]
   
