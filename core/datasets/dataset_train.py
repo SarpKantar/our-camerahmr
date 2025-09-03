@@ -77,7 +77,8 @@ class DatasetTrain(Dataset):
             gender='neutral',
             ext='npz',
             num_betas=16,
-            flat_hand_mean=True
+            flat_hand_mean=True,
+            use_pca=False
         ).eval()
         self.smplx_faces = self.smplx_for_faces.faces
         
@@ -87,7 +88,8 @@ class DatasetTrain(Dataset):
             gender='neutral',
             ext='npz',
             num_betas=11,
-            flat_hand_mean=True
+            flat_hand_mean=True,
+            use_pca=False
         ).eval()
 
         log.info(f'Loaded {self.dataset} dataset, num samples {self.length}')
@@ -133,6 +135,7 @@ class DatasetTrain(Dataset):
         verts_cam = verts.unsqueeze(0) + t.unsqueeze(1)  
 
         # 5) render
+        import ipdb;ipdb.set_trace()
         renderer = Renderer(focal_length=fx, img_w=w, img_h=h, faces=self.smplx_faces)
         vis_rgb = renderer.render_front_view(
             verts_cam.detach().cpu().numpy(),
