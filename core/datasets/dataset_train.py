@@ -162,6 +162,7 @@ class DatasetTrain(Dataset):
         item['smpl_params'] = smpl_params
         #item['translation'] = self.cam_ext[index][:, 3]
         # cam_ext, cam_trans, vertices + trans
+        import ipdb;ipdb.set_trace()
         item['translation_visual'] = self.cam_ext[index][:, 3]
         if 'trans_cam' in self.data.files:
             #c_trans, trans_cam, smplx parameter
