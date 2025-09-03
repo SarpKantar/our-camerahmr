@@ -158,10 +158,10 @@ class DatasetTrain(Dataset):
                     'betas': self.betas[index].astype(np.float32),
                     }
         item['smpl_params'] = smpl_params
-        item['translation'] = self.cam_ext[index][:, 3]
+        #item['translation'] = self.cam_ext[index][:, 3]
         item['translation_visual'] = self.cam_ext[index][:, 3]
         if 'trans_cam' in self.data.files:
-            item['translation'] = self.trans_cam[index]
+            item['translation'] = self.cam_ext[index][:, 3] + self.trans_cam[index]
         
         img_patch_rgba = None
         img_patch_cv = None
