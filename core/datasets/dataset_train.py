@@ -86,7 +86,7 @@ class DatasetTrain(Dataset):
     @torch.no_grad()
     def _render_mesh_on_full_image(self, item, tag='train'):
         # 1) read full-res image
-        img = cv2.imread(item['imgname'], cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
+        img = cv2.imread(item['imgnames'], cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
         if img is None:
             return None
         img_rgb = img[:, :, ::-1].copy()
@@ -116,7 +116,7 @@ class DatasetTrain(Dataset):
         )
 
         # 6) save and also attach to item
-        out_path = os.path.join(DEBUG_FOLDER, f"{tag}_{os.path.basename(item['imgname'])}")
+        out_path = os.path.join(DEBUG_FOLDER, f"{tag}_{os.path.basename(item['imgnames'])}")
         cv2.imwrite(out_path, vis_rgb[:, :, ::-1])
         item['mesh_vis_full'] = vis_rgb[:, :, ::-1]
         item['mesh_vis_full_path'] = out_path
