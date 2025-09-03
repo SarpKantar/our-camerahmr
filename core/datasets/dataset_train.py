@@ -70,22 +70,57 @@ class DatasetTrain(Dataset):
         else:
             self.trans_cam = np.zeros((self.imgname.shape[0],3))
         
-        self.smplx_gt_neutral = smplx.SMPLX(SMPLX_MODEL_DIR,
-                                    gender='neutral')
-        
-        def _get_smplx_faces(model):
-            f = getattr(model, 'faces', None)
-            if f is None:
-                f_t = getattr(model, 'faces_tensor', None)
-                if f_t is not None:
-                    f = f_t.detach().cpu().numpy()
-            if f is None:
-                raise RuntimeError("SMPL-X faces not found on model (faces/faces_tensor).")
-            return np.asarray(f, dtype=np.int32)
-
-        self.smplx_faces = _get_smplx_faces(self.smplx_gt_neutral)
+        self.smpl = smplx.create(
+            SMPL_MODEL_DIR,
+            model_type='smpl',   # SMPL (72D) since you slice to NUM_PARAMS_SMPL*3
+            gender='neutral',
+            ext='npz',
+            num_betas=NUM_BETAS,
+            flat_hand_mean=True
+        ).eval()
+        self.smpl_faces = self.smpl.faces
 
         log.info(f'Loaded {self.dataset} dataset, num samples {self.length}')
+    
+    
+    @torch.no_grad()
+    def _render_mesh_on_full_image(self, item, tag='train'):
+        # 1) read full-res image
+        img = cv2.imread(item['imgname'], cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
+        if img is None:
+            return None
+        img_rgb = img[:, :, ::-1].copy()
+        h, w = img_rgb.shape[:2]
+
+        # 2) intrinsics from file (original image frame)
+        K = item['cam_int'].astype(np.float32)
+        fx = float(K[0, 0])  # Renderer takes a single focal; fx is fine
+
+        # 3) SMPL forward
+        go = torch.from_numpy(item['smpl_params']['global_orient']).float().view(1, 3)
+        body = torch.from_numpy(item['smpl_params']['body_pose']).float().view(1, (NUM_PARAMS_SMPL - 1) * 3)
+        bet = torch.from_numpy(item['betas']).float().view(1, -1)
+
+        out = self.smpl(global_orient=go, body_pose=body, betas=bet)  
+        verts = out.vertices[0]  
+
+        # 4) camera-space translation (only first 3 entries)
+        t = torch.from_numpy(item['translation'][:3]).float().view(1, 3)
+        verts_cam = verts.unsqueeze(0) + t.unsqueeze(1)  
+
+        # 5) render
+        renderer = Renderer(focal_length=fx, img_w=w, img_h=h, faces=self.smpl_faces)
+        vis_rgb = renderer.render_front_view(
+            verts_cam.detach().cpu().numpy(),
+            bg_img_rgb=img_rgb
+        )
+
+        # 6) save and also attach to item
+        out_path = os.path.join(DEBUG_FOLDER, f"{tag}_{os.path.basename(item['imgname'])}")
+        cv2.imwrite(out_path, vis_rgb[:, :, ::-1])
+        item['mesh_vis_full'] = vis_rgb[:, :, ::-1]
+        item['mesh_vis_full_path'] = out_path
+        return out_path
 
     def __getitem__(self, index):
         item = {}
@@ -113,86 +148,17 @@ class DatasetTrain(Dataset):
         item['betas'] = self.betas[index]
 
         smpl_params = {'global_orient': self.body_pose[index][:3].astype(np.float32),
-                    'body_pose': self.body_pose[index][3:66].astype(np.float32),
+                    'body_pose': self.body_pose[index][3:].astype(np.float32),
                     'betas': self.betas[index].astype(np.float32)
                     }
         item['smpl_params'] = smpl_params
-        #item['translation'] = self.cam_ext[index][:, 3]
-        #if 'trans_cam' in self.data.files:
-        item['translation'] = self.trans_cam[index]
+        item['translation'] = self.cam_ext[index][:, 3]
+        if 'trans_cam' in self.data.files:
+            item['translation'] = self.trans_cam[index]
    
         #debug image
         if DEBUG:
-            def get_dbg_img_path(image_path, type):
-                dbg_img_path = os.path.join(
-                    DEBUG_FOLDER,
-                    image_path.split('/')[-4],           # scene bucket
-                    f'{type}_' + image_path.split('/')[-1]
-                )
-                os.makedirs(os.path.dirname(dbg_img_path), exist_ok=True)
-                base_path, ext = os.path.splitext(dbg_img_path)
-                counter = 1
-                while os.path.exists(dbg_img_path):
-                    dbg_img_path = f"{base_path}_{counter}{ext}"
-                    counter += 1
-                return dbg_img_path
-
-            # --- Build SMPL-X inputs correctly ---
-            # Use the stored pose vector; only global_orient (0:3) + body_pose (3:66) are needed here.
-            pose_vec = self.body_pose[index].astype(np.float32)  # works whether 72 or 165; we only use [:66]
-            go_aa   = torch.from_numpy(pose_vec[:3]).float().unsqueeze(0)      # (1, 3)
-            body_aa = torch.from_numpy(pose_vec[3:66]).float().unsqueeze(0)    # (1, 63)
-
-            bet  = torch.from_numpy(self.betas[index]).float().unsqueeze(0)    # (1, B)
-
-            # Translation: use trans_cam ONLY (camera-space). If missing, fall back to zeros.
-            if 'trans_cam' in self.data.files:
-                transl_np = self.trans_cam[index].astype(np.float32)           # (3,)
-            else:
-                transl_np = np.zeros(3, dtype=np.float32)
-            transl = torch.from_numpy(transl_np).float().unsqueeze(0)          # (1, 3)
-
-            # Forward SMPL-X
-            model = self.smplx_gt_neutral
-            with torch.no_grad():
-                smplx_out = model(global_orient=go_aa, body_pose=body_aa, betas=bet, transl=transl)
-            verts = smplx_out.vertices[0]  # (V, 3) in camera coords
-
-            # Intrinsics & focal selection (swap axis when image is rotated 90°)
-            K  = np.asarray(self.cam_int[index]).astype(np.float32)
-            fx = float(K[0, 0]); fy = float(K[1, 1])
-            focal = fy if self.rotate_flag else fx
-
-            # Load image (and rotate if needed)
-            image_path = os.path.join(self.img_dir, self.imgname[index])
-            img = cv2.imread(image_path, cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
-            if img is None:
-                log.warning(f"[debug] missing image: {image_path}")
-            else:
-                if self.rotate_flag:
-                    img = cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE)
-
-                h, w = img.shape[:2]
-                faces = np.asarray(getattr(model, "faces", None))
-                if faces is None:
-                    faces = np.zeros((0, 3), dtype=np.int32)
-
-                renderer = Renderer(
-                    focal_length=float(focal),
-                    img_w=int(w),
-                    img_h=int(h),
-                    faces=faces
-                )
-
-                # Render overlay
-                front_view = renderer.render_front_view(
-                    verts.unsqueeze(0).detach().cpu().numpy(),
-                    bg_img_rgb=img[:, :, ::-1].copy()   # BGR->RGB for renderer
-                )
-
-                out_path = get_dbg_img_path(image_path, 'full3d')
-                cv2.imwrite(out_path, front_view[:, :, ::-1])  # RGB->BGR back for disk
-                    
+            self._render_mesh_on_full_image(item, tag='train')
         
         img_patch_rgba = None
         img_patch_cv = None
