@@ -161,7 +161,7 @@ class DatasetTrain(Dataset):
         #item['translation'] = self.cam_ext[index][:, 3]
         item['translation_visual'] = self.cam_ext[index][:, 3]
         if 'trans_cam' in self.data.files:
-            item['translation'] = item['translation'][:3] + self.trans_cam[index]
+            item['translation'] = item['translation_visual'][:3] + self.trans_cam[index]
         
         img_patch_rgba = None
         img_patch_cv = None
