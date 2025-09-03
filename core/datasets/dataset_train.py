@@ -115,7 +115,6 @@ class DatasetTrain(Dataset):
         # 4) camera-space translation 
         # cam_ext, cam_trans, vertices + trans
         t = torch.from_numpy(item['translation_visual'][:3]).float().view(1, 3)
-        import ipdb; ipdb.set_trace()
         verts_cam = verts + t
         
         def project(points, cam_int):
@@ -150,7 +149,7 @@ class DatasetTrain(Dataset):
         # 5) render
         renderer = Renderer(focal_length=fx, img_w=w, img_h=h, faces=self.smplx_faces)
         vis_rgb = renderer.render_front_view(
-            verts_cam.detach().cpu().numpy(),
+            verts_cam[None].detach().cpu().numpy(),
             bg_img_rgb=img_rgb
         )
 
@@ -192,7 +191,6 @@ class DatasetTrain(Dataset):
         item['smpl_params'] = smpl_params
         #item['translation'] = self.cam_ext[index][:, 3]
         # cam_ext, cam_trans, vertices + trans
-        import ipdb;ipdb.set_trace()
         item['translation_visual'] = self.cam_ext[index][:, 3]
         if 'trans_cam' in self.data.files:
             #c_trans, trans_cam, smplx parameter
