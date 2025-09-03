@@ -107,7 +107,8 @@ class DatasetTrain(Dataset):
         go = torch.from_numpy(item['smpl_params']['global_orient']).float().view(1, 3)
         body = torch.from_numpy(item['smpl_params']['body_pose']).float().view(1, (NUM_PARAMS_SMPL - 3) * 3)
         bet = torch.from_numpy(item['smpl_params']['betas']).float().view(1, -1)
-        out = self.smplx(global_orient=go, body_pose=body, betas=bet, transl=item['translation'])  
+        c_trans = torch.from_numpy(item['translation']).float().view(1, 3)
+        out = self.smplx(global_orient=go, body_pose=body, betas=bet, transl=c_trans)  
         verts = out.vertices[0]  
         
         # 4) camera-space translation (only first 3 entries)
