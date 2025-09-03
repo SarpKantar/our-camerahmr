@@ -71,26 +71,16 @@ class DatasetTrain(Dataset):
         else:
             self.trans_cam = np.zeros((self.imgname.shape[0],3))
         
-        self.smplx_for_faces = smplx.create(
-            SMPLX_MODEL_DIR,
-            model_type='smplx',   # SMPL (72D) since you slice to NUM_PARAMS_SMPL*3
-            gender='neutral',
-            ext='npz',
-            num_betas=16,
-            flat_hand_mean=True,
-            use_pca=False
-        ).eval()
-        self.smplx_faces = self.smplx_for_faces.faces
-        
         self.smplx = smplx.create(
             SMPLX_MODEL_DIR,
             model_type='smplx',   # SMPL (72D) since you slice to NUM_PARAMS_SMPL*3
             gender='neutral',
             ext='npz',
-            num_betas=11,
+            num_betas=NUM_BETAS,
             flat_hand_mean=True,
             use_pca=False
         ).eval()
+        self.smplx_faces = self.smplx.faces
 
         log.info(f'Loaded {self.dataset} dataset, num samples {self.length}')
     
@@ -98,16 +88,6 @@ class DatasetTrain(Dataset):
         if self.rotate_flag:
             return cv2.rotate(img_bgr, cv2.ROTATE_90_CLOCKWISE)
         return img_bgr
-    
-    def _rotate_K_90cw(self, K, width, height):
-        # For cv2.ROTATE_90_CLOCKWISE (u,v)->(u',v') = (v, W-1-u)
-        fx, fy, cx, cy = K[0,0], K[1,1], K[0,2], K[1,2]
-        Kp = K.copy()
-        Kp[0,0] = fy              # fx' = fy
-        Kp[1,1] = fx              # fy' = fx
-        Kp[0,2] = cy              # cx' = cy
-        Kp[1,2] = (width - 1) - cx  # cy' = W - 1 - cx
-        return Kp
 
     @torch.no_grad()
     def _render_mesh_on_full_image(self, item, tag='train'):
@@ -131,11 +111,10 @@ class DatasetTrain(Dataset):
         verts = out.vertices[0]  
         
         # 4) camera-space translation (only first 3 entries)
-        t = torch.from_numpy(item['translation'][:3]).float().view(1, 3)
+        t = torch.from_numpy(item['translation_visual'][:3]).float().view(1, 3)
         verts_cam = verts.unsqueeze(0) + t.unsqueeze(1)  
 
         # 5) render
-        import ipdb;ipdb.set_trace()
         renderer = Renderer(focal_length=fx, img_w=w, img_h=h, faces=self.smplx_faces)
         vis_rgb = renderer.render_front_view(
             verts_cam.detach().cpu().numpy(),
@@ -180,6 +159,7 @@ class DatasetTrain(Dataset):
                     }
         item['smpl_params'] = smpl_params
         item['translation'] = self.cam_ext[index][:, 3]
+        item['translation_visual'] = self.cam_ext[index][:, 3]
         if 'trans_cam' in self.data.files:
             item['translation'] = self.trans_cam[index]
         
