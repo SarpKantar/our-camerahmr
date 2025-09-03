@@ -115,6 +115,7 @@ class DatasetTrain(Dataset):
         # 4) camera-space translation 
         # cam_ext, cam_trans, vertices + trans
         t = torch.from_numpy(item['translation_visual'][:3]).float().view(1, 3)
+        import ipdb; ipdb.set_trace()
         verts_cam = verts.unsqueeze(0) + t.unsqueeze(1)  
         
         # 5) render
