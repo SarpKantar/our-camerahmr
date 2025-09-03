@@ -56,6 +56,7 @@ class DatasetTrain(Dataset):
         if self.body_pose.shape[1] == NUM_PARAMS_SMPL:
             self.body_pose = self.body_pose.reshape(-1,NUM_PARAMS_SMPL*3)      
         self.betas = self.data['betas'].astype(np.float)[:,:NUM_BETAS] 
+        self.shapes = self.data['betas'].astype(np.float)[:,:11] 
         self.cam_int = self.data['cam_int']
         self.keypoints = self.data['gtkps'][:,:NUM_JOINTS]
         self.length = self.scale.shape[0]
@@ -70,15 +71,24 @@ class DatasetTrain(Dataset):
         else:
             self.trans_cam = np.zeros((self.imgname.shape[0],3))
         
+        self.smplx_for_faces = smplx.create(
+            SMPLX_MODEL_DIR,
+            model_type='smplx',   # SMPL (72D) since you slice to NUM_PARAMS_SMPL*3
+            gender='neutral',
+            ext='npz',
+            num_betas=16,
+            flat_hand_mean=True
+        ).eval()
+        self.smplx_faces = self.smplx_for_faces.faces
+        
         self.smplx = smplx.create(
             SMPLX_MODEL_DIR,
             model_type='smplx',   # SMPL (72D) since you slice to NUM_PARAMS_SMPL*3
             gender='neutral',
             ext='npz',
-            num_betas=NUM_BETAS,
+            num_betas=11,
             flat_hand_mean=True
         ).eval()
-        self.smplx_faces = self.smplx.faces
 
         log.info(f'Loaded {self.dataset} dataset, num samples {self.length}')
     
@@ -109,17 +119,12 @@ class DatasetTrain(Dataset):
   
         # 2) intrinsics from file (original image frame)
         K = item['cam_int'].astype(np.float32)
-
-        if self.rotate_flag:
-            W0, H0 = h, w   # because img is already rotated
-            K = self._rotate_K_90cw(K, width=W0, height=H0)
-            
         fx = float(K[0, 0])  # Renderer takes a single focal; fx is fine
 
         # 3) SMPL forward
         go = torch.from_numpy(item['smpl_params']['global_orient']).float().view(1, 3)
         body = torch.from_numpy(item['smpl_params']['body_pose']).float().view(1, (NUM_PARAMS_SMPL - 3) * 3)
-        bet = torch.from_numpy(item['betas']).float().view(1, -1)
+        bet = torch.from_numpy(item['shapes']).float().view(1, -1)
         out = self.smplx(global_orient=go, body_pose=body, betas=bet)  
         verts = out.vertices[0]  
         
@@ -167,7 +172,8 @@ class DatasetTrain(Dataset):
         item['betas'] = self.betas[index]
         smpl_params = {'global_orient': self.body_pose[index][:3].astype(np.float32),
                     'body_pose': self.body_pose[index][3:66].astype(np.float32),
-                    'betas': self.betas[index].astype(np.float32)
+                    'betas': self.betas[index].astype(np.float32),
+                    'shapes': self.shapes[index].astype(np.float32)
                     }
         item['smpl_params'] = smpl_params
         item['translation'] = self.cam_ext[index][:, 3]
