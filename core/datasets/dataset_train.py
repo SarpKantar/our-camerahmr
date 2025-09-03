@@ -20,7 +20,7 @@ import re
 log = get_pylogger(__name__)
 
 DEBUG = True
-DEBUG_FOLDER = '/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images_generated_test'
+DEBUG_FOLDER = '/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images_generated_compare'
 os.makedirs(DEBUG_FOLDER, exist_ok=True)
 
 class DatasetTrain(Dataset):
