@@ -235,8 +235,8 @@ class DatasetTrain(Dataset):
             pts2 = _pts_to_pixels(p2d, w2, h2)
 
             # Draw overlays (returns BGR)
-            canv1 = _draw_points(im1, pts1, color=color, radius=radius, thickness=thickness, alpha=alpha, label= None)
-            canv2 = _draw_points(im2, pts2, color=color, radius=radius, thickness=thickness, alpha=alpha, label= None)
+            canv1 = _draw_points(im1, pts1, color=color, radius=radius, thickness=thickness, alpha=alpha, label=labels[0] if labels else None)
+            canv2 = _draw_points(im2, pts2, color=color, radius=radius, thickness=thickness, alpha=alpha, label=labels[1] if labels else None)
 
             # Match heights for clean hconcat
             if h1 != h2:
