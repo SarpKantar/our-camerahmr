@@ -112,20 +112,12 @@ class DatasetTrain(Dataset):
         out = self.smplx(global_orient=go, body_pose=body, betas=bet, transl=c_trans)  
         verts = out.vertices[0]  
         
-        # --- Robustness checks ---
-        if not np.isfinite(verts).all():
-            print("[VIS] Non-finite verts, skipping:", item['imgname'])
-            return None
-        
         # 4) camera-space translation 
         # cam_ext, cam_trans, vertices + trans
         t = torch.from_numpy(item['translation_visual'][:3]).float().view(1, 3)
         verts_cam = verts.unsqueeze(0) + t.unsqueeze(1)  
+        verts_cam[:, 2] *= -1.0
         
-        if not np.isfinite(verts_cam).all():
-            print("[VIS] Non-finite verts, skipping:", item['imgname'])
-            return None
-
         # 5) render
         renderer = Renderer(focal_length=fx, img_w=w, img_h=h, faces=self.smplx_faces)
         vis_rgb = renderer.render_front_view(
