@@ -139,12 +139,87 @@ class DatasetTrain(Dataset):
                 ax.scatter(joints2d[i, 0], joints2d[i, 1], s=0.2)
             plt.axis('off')
             return plt
+        
+        def visualize_2d_cv(img_rgb, p2d, out_path, *,
+                        color=(0, 255, 0), radius=2, thickness=-1,
+                        draw_idx=False, alpha=None):
+            """
+            Draw 2D points onto an RGB image and save with OpenCV (BGR).
+            - img_rgb: HxWx3 (RGB) np/torch, or CHW torch/np
+            - p2d: Nx2 (pixels or [0,1]) or Nx3 (homogeneous), or batched [1,N,2/3]
+            """
+            # --- image to uint8 HWC RGB ---
+            try:
+                if isinstance(img_rgb, torch.Tensor):
+                    img = img_rgb.detach().cpu().numpy()
+                else:
+                    img = np.array(img_rgb)
+            except Exception:
+                img = np.array(img_rgb)
+
+            if img.ndim == 3 and img.shape[0] in (1, 3) and img.shape[0] < img.shape[-1]:
+                img = np.transpose(img, (1, 2, 0))  # CHW -> HWC
+
+            if img.dtype != np.uint8:
+                img = (img * 255.0 if img.max() <= 1.0 else img).clip(0, 255).astype(np.uint8)
+
+            h, w = img.shape[:2]
+
+            # --- points to Nx2 in pixel coords ---
+            try:
+                if isinstance(p2d, torch.Tensor):
+                    pts = p2d.detach().cpu().numpy()
+                else:
+                    pts = np.array(p2d)
+            except Exception:
+                pts = np.array(p2d)
+
+            pts = np.squeeze(pts)  # remove batch dim if [1,N,2]
+            if pts.ndim != 2 or pts.shape[-1] not in (2, 3):
+                raise ValueError(f"p2d expected [N,2] or [N,3], got shape {pts.shape}")
+
+            # homogeneous -> Euclidean
+            if pts.shape[-1] == 3:
+                z = np.maximum(pts[:, 2:3], 1e-8)
+                pts = pts[:, :2] / z
+
+            # normalize->pixels if looks like [0,1]
+            if np.all(pts >= 0) and np.all(pts <= 1.1):
+                pts = pts * np.array([w, h])[None, :]
+
+            pts = np.round(pts).astype(int)
+
+            # --- draw ---
+            bgr = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+            canvas = bgr.copy()
+            for i, (x, y) in enumerate(pts):
+                if 0 <= x < w and 0 <= y < h:
+                    cv2.circle(canvas, (x, y), radius, color, thickness, lineType=cv2.LINE_AA)
+                    if draw_idx:
+                        cv2.putText(canvas, str(i), (x + 4, y - 4),
+                                    cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1, cv2.LINE_AA)
+
+            if alpha is not None:
+                canvas = cv2.addWeighted(canvas, alpha, bgr, 1 - alpha, 0)
+
+            os.makedirs(os.path.dirname(out_path), exist_ok=True)
+            cv2.imwrite(out_path, canvas)
+            
         '''
         p2d = project(verts_cam[None], K[None])
         plt = visualize_2d(img_rgb, p2d)
         out_path = os.path.join(DEBUG_FOLDER, f"2d_{tag}_{os.path.basename(item['imgname'])}")
         plt.savefig(out_path, bbox_inches='tight', pad_inches=0)
         plt.close()
+        '''
+        #opencv saving 
+        #40-50 photos
+        
+        # ---- usage (replacing your matplotlib block) ----
+        p2d = project(verts_cam[None], K[None])
+        out_path = os.path.join(DEBUG_FOLDER, f"2d_{tag}_{os.path.basename(item['imgname'])}")
+        visualize_2d_cv(img_rgb, p2d, out_path, draw_idx=True)  # set draw_idx=False to hide indices
+        
         '''
         # 5) render
         renderer = Renderer(focal_length=fx, img_w=w, img_h=h, faces=self.smplx_faces)
@@ -159,6 +234,7 @@ class DatasetTrain(Dataset):
         item['mesh_vis_full'] = vis_rgb[:, :, ::-1]
         item['mesh_vis_full_path'] = out_path
         return out_path
+        '''
 
     def __getitem__(self, index):
         item = {}
