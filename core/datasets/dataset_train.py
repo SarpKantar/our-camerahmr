@@ -141,8 +141,7 @@ class DatasetTrain(Dataset):
             return plt
         
         def visualize_2d_cv(img_rgb, p2d, out_path, *,
-                        color=(0, 255, 0), radius=2, thickness=-1,
-                        draw_idx=False, alpha=None):
+                        color=(0, 255, 0), radius=2, thickness=-1, alpha=None):
             """
             Draw 2D points onto an RGB image and save with OpenCV (BGR).
             - img_rgb: HxWx3 (RGB) np/torch, or CHW torch/np
@@ -195,9 +194,6 @@ class DatasetTrain(Dataset):
             for i, (x, y) in enumerate(pts):
                 if 0 <= x < w and 0 <= y < h:
                     cv2.circle(canvas, (x, y), radius, color, thickness, lineType=cv2.LINE_AA)
-                    if draw_idx:
-                        cv2.putText(canvas, str(i), (x + 4, y - 4),
-                                    cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1, cv2.LINE_AA)
 
             if alpha is not None:
                 canvas = cv2.addWeighted(canvas, alpha, bgr, 1 - alpha, 0)
