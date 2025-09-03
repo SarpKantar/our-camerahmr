@@ -108,7 +108,7 @@ class DatasetTrain(Dataset):
 
         out = self.smplx(global_orient=go, body_pose=body, betas=bet)  
         verts = out.vertices[0]  
-
+        import ipdb;ipdb.set_trace()
         # 4) camera-space translation (only first 3 entries)
         t = torch.from_numpy(item['translation'][:3]).float().view(1, 3)
         verts_cam = verts.unsqueeze(0) + t.unsqueeze(1)  
