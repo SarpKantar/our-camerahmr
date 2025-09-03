@@ -93,87 +93,59 @@ class DatasetTrain(Dataset):
 
     @torch.no_grad()
     def _render_mesh_on_full_image(self, item, tag='train'):
-        # 1) read full-res image
+    
+        # 1) read images
         img = cv2.imread(item['imgname'], cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
         if img is None:
             return None
-        #img = self._maybe_rotate(img)  
         img_rgb = img[:, :, ::-1].copy()
-        
-        def remap_bedlam_path(path: str) -> str:
-            # 1) replace dataset bucket
-            new = path.replace("/BEDLAM_generated/", "/BEDLAM_30fps/", 1)
 
-            # 2) insert /png/ after the scene folder (right after .../BEDLAM_30fps/<scene>/)
-            # do it only if not already present
+        def remap_bedlam_path(path: str) -> str:
+            new = path.replace("/BEDLAM_generated/", "/BEDLAM_30fps/", 1)
             if not re.search(r"/BEDLAM_30fps/[^/]+/png/", new):
                 new = re.sub(r"(/BEDLAM_30fps/[^/]+/)", r"\1png/", new, count=1)
             return new
-        
-        img_30fps = cv2.imread(remap_bedlam_path(item['imgname']), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
+
+        img_30fps = cv2.imread(remap_bedlam_path(item['imgname']),
+                            cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
         if img_30fps is None:
             return None
-        img_30fps = self._maybe_rotate(img_30fps)  
+        # If you also need rotation on the original, uncomment the next line.
+        # img = self._maybe_rotate(img)
+        img_30fps = self._maybe_rotate(img_30fps)
         img_rgb_30fps = img_30fps[:, :, ::-1].copy()
 
-        h, w = img_rgb.shape[:2]
-  
-        # 2) intrinsics from file (original image frame)
+        # 2) intrinsics
         K = item['cam_int'].astype(np.float32)
-        fx = float(K[0, 0]) 
 
         # 3) SMPL forward
-        go = torch.from_numpy(item['smpl_params']['global_orient']).float().view(1, 3)
-        body = torch.from_numpy(item['smpl_params']['body_pose']).float().view(1, (NUM_PARAMS_SMPL - 3) * 3)
+        go  = torch.from_numpy(item['smpl_params']['global_orient']).float().view(1, 3)
+        body= torch.from_numpy(item['smpl_params']['body_pose']).float().view(1, (NUM_PARAMS_SMPL - 3) * 3)
         bet = torch.from_numpy(item['smpl_params']['betas']).float().view(1, -1)
-        #c_trans, trans_cam, smplx parameter
         c_trans = torch.from_numpy(item['translation'][:3]).float().view(1, 3)
-        out = self.smplx(global_orient=go, body_pose=body, betas=bet, transl=c_trans)  
-        verts = out.vertices[0]  
-        
-        # 4) camera-space translation 
-        # cam_ext, cam_trans, vertices + trans
+
+        out = self.smplx(global_orient=go, body_pose=body, betas=bet, transl=c_trans)
+        verts = out.vertices[0]  # (V,3)
+
+        # 4) camera-space translation
         t = torch.from_numpy(item['translation_visual'][:3]).float().view(1, 3)
-        verts_cam = verts + t
-        
+        verts_cam = verts + t  # (V,3)
+
+        # 5) projection -> homogeneous pixel coords [u,v,1]
         def project(points, cam_int):
-            # points = points + cam_trans.unsqueeze(1)
-            cam_int = torch.tensor(cam_int).float()
+            cam_int = torch.tensor(cam_int, dtype=torch.float32)         # (B,3,3) or (3,3)
+            if cam_int.ndim == 2:
+                cam_int = cam_int.unsqueeze(0)                           # (1,3,3)
+            if points.ndim == 2:
+                points = points.unsqueeze(0)                              # (1,N,3)
+            norm = points / points[..., -1:].clamp_min(1e-8)              # (1,N,3) -> [x/z, y/z, 1]
+            pix  = torch.einsum('bij,bkj->bki', cam_int, norm.float())    # (1,N,3)
+            return pix.detach().cpu().numpy()                             # (1,N,3)
 
-            projected_points = points / points[...,-1].unsqueeze(-1)
-            projected_points = torch.einsum('bij, bkj->bki', cam_int, projected_points.float())
-
-            return projected_points.detach().cpu().numpy()
-        
-        def visualize_2d(img_rgb, joints2d):
-            from matplotlib import pyplot as plt
-
-            img = img_rgb
-            
-            img = img[:, :, ::-1]
-            fig = plt.figure(dpi=300)
-            ax = fig.add_subplot(111)
-            ax.imshow(img)
-            for i in range(len(joints2d)):
-                ax.scatter(joints2d[i, 0], joints2d[i, 1], s=0.2)
-            plt.axis('off')
-            return plt
-        '''
-        p2d = project(verts_cam[None], K[None])
-        plt = visualize_2d(img_rgb, p2d)
-        out_path = os.path.join(DEBUG_FOLDER, f"2d_{tag}_{os.path.basename(item['imgname'])}")
-        plt.savefig(out_path, bbox_inches='tight', pad_inches=0)
-        plt.close()
-        '''
-        #opencv saving 
-        #40-50 photos
-        
+        # 6) OpenCV side-by-side drawer (no labels)
         def _to_hwc_uint8(img):
-            try:
-                if isinstance(img, torch.Tensor):
-                    img = img.detach().cpu().numpy()
-            except Exception:
-                pass
+            if isinstance(img, torch.Tensor):
+                img = img.detach().cpu().numpy()
             img = np.array(img)
             if img.ndim == 3 and img.shape[0] in (1, 3) and img.shape[0] < img.shape[-1]:
                 img = np.transpose(img, (1, 2, 0))  # CHW -> HWC
@@ -182,24 +154,20 @@ class DatasetTrain(Dataset):
             return img
 
         def _pts_to_pixels(pts, w, h):
-            try:
-                if isinstance(pts, torch.Tensor):
-                    pts = pts.detach().cpu().numpy()
-            except Exception:
-                pass
-            pts = np.array(pts)
-            pts = np.squeeze(pts)  # [N,2] or [N,3]
+            if isinstance(pts, torch.Tensor):
+                pts = pts.detach().cpu().numpy()
+            pts = np.squeeze(np.array(pts))  # (N,2) or (N,3)
             if pts.ndim != 2 or pts.shape[-1] not in (2, 3):
                 raise ValueError(f"p2d expected [N,2] or [N,3], got shape {pts.shape}")
-            if pts.shape[-1] == 3:
+            if pts.shape[-1] == 3:  # homogeneous or [x,y,z]
                 z = np.maximum(pts[:, 2:3], 1e-8)
                 pts = pts[:, :2] / z
-            # If appears normalized, scale to pixels
+            # Only scale if values look normalized
             if np.all(pts >= 0) and np.all(pts <= 1.1):
                 pts = pts * np.array([w, h])[None, :]
             return np.round(pts).astype(int)
 
-        def _draw_points(img_rgb, pts_pixels, color=(0,255,0), radius=2, thickness=-1, alpha=None, label=None):
+        def _draw_points(img_rgb, pts_pixels, color=(0,255,0), radius=2, thickness=-1, alpha=None):
             bgr = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2BGR)
             h, w = bgr.shape[:2]
             canvas = bgr.copy()
@@ -208,42 +176,27 @@ class DatasetTrain(Dataset):
                     cv2.circle(canvas, (x, y), radius, color, thickness, lineType=cv2.LINE_AA)
             if alpha is not None:
                 canvas = cv2.addWeighted(canvas, alpha, bgr, 1 - alpha, 0)
-            if label:
-                cv2.rectangle(canvas, (8, 8), (8 + 140, 8 + 28), (0,0,0), -1)
-                cv2.putText(canvas, label, (16, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 2, cv2.LINE_AA)
             return canvas  # BGR
 
-        def visualize_2d_cv_side_by_side(
-            img_rgb, img_rgb_30fps, p2d, combined_path, *,
-            color=(0, 255, 0), radius=2, thickness=-1, alpha=None,
-            labels=("original", "30fps"), sep_px=8
-        ):
-            """
-            Draw points on both images and save a single side-by-side image.
-            - img_rgb, img_rgb_30fps: HxWx3 RGB (np/torch) or CHW tensors
-            - p2d: Nx2 (pixels or [0,1]) or Nx3 (homogeneous), or [1,N,2/3]
-            - combined_path: output path for the concatenated image
-            """
-            # Normalize & prepare
+        def visualize_2d_cv_side_by_side(img_rgb, img_rgb_30fps, p2d, combined_path,
+                                        color=(0, 255, 0), radius=2, thickness=-1, alpha=None,
+                                        sep_px=8):
             im1 = _to_hwc_uint8(img_rgb)
             im2 = _to_hwc_uint8(img_rgb_30fps)
             h1, w1 = im1.shape[:2]
             h2, w2 = im2.shape[:2]
 
-            # Points per image (handles normalized coords per-image size)
             pts1 = _pts_to_pixels(p2d, w1, h1)
             pts2 = _pts_to_pixels(p2d, w2, h2)
 
-            # Draw overlays (returns BGR)
-            canv1 = _draw_points(im1, pts1, color=color, radius=radius, thickness=thickness, alpha=alpha, label=labels[0] if labels else None)
-            canv2 = _draw_points(im2, pts2, color=color, radius=radius, thickness=thickness, alpha=alpha, label=labels[1] if labels else None)
+            canv1 = _draw_points(im1, pts1, color=color, radius=radius, thickness=thickness, alpha=alpha)
+            canv2 = _draw_points(im2, pts2, color=color, radius=radius, thickness=thickness, alpha=alpha)
 
-            # Match heights for clean hconcat
-            if h1 != h2:
-                new_w2 = int(w2 * (h1 / h2))
-                canv2 = cv2.resize(canv2, (new_w2, h1), interpolation=cv2.INTER_AREA)
+            # height match for clean concat
+            if canv1.shape[0] != canv2.shape[0]:
+                new_w2 = int(canv2.shape[1] * (canv1.shape[0] / canv2.shape[0]))
+                canv2 = cv2.resize(canv2, (new_w2, canv1.shape[0]), interpolation=cv2.INTER_AREA)
 
-            # Optional separator
             if sep_px > 0:
                 sep = np.full((canv1.shape[0], sep_px, 3), 32, dtype=np.uint8)
                 out = np.hstack([canv1, sep, canv2])
@@ -253,9 +206,10 @@ class DatasetTrain(Dataset):
             os.makedirs(os.path.dirname(combined_path), exist_ok=True)
             cv2.imwrite(combined_path, out)
 
-        p2d = project(verts_cam[None], K[None])
+        # 7) make and save combined image (no labels)
+        p2d = project(verts_cam[None], K[None])          # (1,N,3) homogeneous pixels
         combined = os.path.join(DEBUG_FOLDER, f"2d_side_by_side_{tag}_{os.path.basename(item['imgname'])}")
-        visualize_2d_cv_side_by_side(img_rgb, img_rgb_30fps, p2d, combined, labels=("original", "30fps"))
+        visualize_2d_cv_side_by_side(img_rgb, img_rgb_30fps, p2d, combined, sep_px=8)
 
         '''
         # 5) render
