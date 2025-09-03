@@ -115,9 +115,38 @@ class DatasetTrain(Dataset):
         # 4) camera-space translation 
         # cam_ext, cam_trans, vertices + trans
         t = torch.from_numpy(item['translation_visual'][:3]).float().view(1, 3)
-        import ipdb; ipdb.set_trace()
-        verts_cam = verts.unsqueeze(0) + t.unsqueeze(1)  
         
+        verts_cam = verts + t
+        
+        def project(points, cam_int):
+            # points = points + cam_trans.unsqueeze(1)
+            cam_int = torch.tensor(cam_int).float()
+
+            projected_points = points / points[...,-1].unsqueeze(-1)
+            projected_points = torch.einsum('bij, bkj->bki', cam_int, projected_points.float())
+
+            return projected_points.detach().cpu().numpy()
+        
+        def visualize_2d(img_rgb, joints2d):
+            from matplotlib import pyplot as plt
+
+            img = img_rgb
+            
+            img = img[:, :, ::-1]
+            fig = plt.figure(dpi=300)
+            ax = fig.add_subplot(111)
+            ax.imshow(img)
+            for i in range(len(joints2d)):
+                ax.scatter(joints2d[i, 0], joints2d[i, 1], s=0.2)
+            plt.axis('off')
+            return plt
+        
+        import ipdb; ipdb.set_trace()
+        p2d = project(verts_cam, K)
+        plt = visualize_2d(img_rgb, p2d)
+        out_path = os.path.join(DEBUG_FOLDER, f"2d_{tag}_{os.path.basename(item['imgname'])}")
+        plt.savefig(out_path, bbox_inches='tight', pad_inches=0)
+        plt.close()
         # 5) render
         renderer = Renderer(focal_length=fx, img_w=w, img_h=h, faces=self.smplx_faces)
         vis_rgb = renderer.render_front_view(
