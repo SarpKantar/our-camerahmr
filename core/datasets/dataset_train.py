@@ -116,7 +116,6 @@ class DatasetTrain(Dataset):
         # cam_ext, cam_trans, vertices + trans
         t = torch.from_numpy(item['translation_visual'][:3]).float().view(1, 3)
         verts_cam = verts.unsqueeze(0) + t.unsqueeze(1)  
-        verts_cam[:, 2] *= -1.0
         
         # 5) render
         renderer = Renderer(focal_length=fx, img_w=w, img_h=h, faces=self.smplx_faces)
