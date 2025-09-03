@@ -70,15 +70,15 @@ class DatasetTrain(Dataset):
         else:
             self.trans_cam = np.zeros((self.imgname.shape[0],3))
         
-        self.smpl = smplx.create(
-            SMPL_MODEL_DIR,
-            model_type='smpl',   # SMPL (72D) since you slice to NUM_PARAMS_SMPL*3
+        self.smplx = smplx.create(
+            SMPLX_MODEL_DIR,
+            model_type='smplx',   # SMPL (72D) since you slice to NUM_PARAMS_SMPL*3
             gender='neutral',
             ext='npz',
             num_betas=16,
             flat_hand_mean=True
         ).eval()
-        self.smpl_faces = self.smpl.faces
+        self.smplx_faces = self.smplx.faces
 
         log.info(f'Loaded {self.dataset} dataset, num samples {self.length}')
     
@@ -106,7 +106,7 @@ class DatasetTrain(Dataset):
         body = torch.from_numpy(item['smpl_params']['body_pose']).float().view(1, (NUM_PARAMS_SMPL - 1) * 3)
         bet = torch.from_numpy(item['betas']).float().view(1, -1)
 
-        out = self.smpl(global_orient=go, body_pose=body, betas=bet)  
+        out = self.smplx(global_orient=go, body_pose=body, betas=bet)  
         verts = out.vertices[0]  
 
         # 4) camera-space translation (only first 3 entries)
@@ -114,7 +114,7 @@ class DatasetTrain(Dataset):
         verts_cam = verts.unsqueeze(0) + t.unsqueeze(1)  
 
         # 5) render
-        renderer = Renderer(focal_length=fx, img_w=w, img_h=h, faces=self.smpl_faces)
+        renderer = Renderer(focal_length=fx, img_w=w, img_h=h, faces=self.smplx_faces)
         vis_rgb = renderer.render_front_view(
             verts_cam.detach().cpu().numpy(),
             bg_img_rgb=img_rgb
