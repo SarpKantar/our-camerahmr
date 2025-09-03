@@ -6,11 +6,11 @@ base_dir = os.path.join(curr_dir, '../../')
 DATASET_FOLDERS = {
     
     '3dpw-test-cam-smpl': os.path.join(base_dir, 'data/test-images/3DPW'),
-    'coco-val-smpl': os.path.join(base_dir, 'data/test-images/COCO2017/images/'),
-    'emdb-smpl': os.path.join(base_dir, 'data/test-images/EMDB'),
-    'spec-test-smpl': os.path.join(base_dir, 'data/test-images/spec-syn'),
-    'rich-smplx': os.path.join(base_dir, 'data/test-images/RICH'),
-    'coco-val-smpl': os.path.join(base_dir, 'data/test-images/COCO2017/images'),
+    # 'coco-val-smpl': os.path.join(base_dir, 'data/test-images/COCO2017/images/'),
+    # 'emdb-smpl': os.path.join(base_dir, 'data/test-images/EMDB'),
+    # 'spec-test-smpl': os.path.join(base_dir, 'data/test-images/spec-syn'),
+    # 'rich-smplx': os.path.join(base_dir, 'data/test-images/RICH'),
+    # 'coco-val-smpl': os.path.join(base_dir, 'data/test-images/COCO2017/images'),
 
     #'insta-1': os.path.join(base_dir, 'data/training-images/insta/images/'),
     #'insta-2': os.path.join(base_dir, 'data/training-images/insta/images'),
@@ -33,13 +33,13 @@ DATASET_FOLDERS = {
     
     # bedlam single scene training 30 fps generated images
     'closeup-suburba-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM_30fps/20221011_1_250_batch01hand_closeup_suburb_a/png'),
-    'closeup-suburbb-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM_30fps/20221011_1_250_batch01hand_closeup_suburb_b/png'),
-    'closeup-suburbc-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM_30fps/20221011_1_250_batch01hand_closeup_suburb_c/png'),
-    'closeup-suburbd-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM_30fps/20221011_1_250_batch01hand_closeup_suburb_d/png'),
-    'closeup-gym-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM_30fps/20221012_1_500_batch01hand_closeup_highSchoolGym/png'),
-    'zoom-suburbb-frameocc-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM_30fps/20221018_1_250_batch01hand_zoom_suburb_b/png'),
-    'closeup-suburbb-bmi-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM_30fps/20221019_1_250_highbmihand_closeup_suburb_b/png'),
-    'closeup-suburbc-bmi-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM_30fps/20221019_1_250_highbmihand_closeup_suburb_c/png'),
+    # 'closeup-suburbb-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM_30fps/20221011_1_250_batch01hand_closeup_suburb_b/png'),
+    # 'closeup-suburbc-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM_30fps/20221011_1_250_batch01hand_closeup_suburb_c/png'),
+    # 'closeup-suburbd-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM_30fps/20221011_1_250_batch01hand_closeup_suburb_d/png'),
+    # 'closeup-gym-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM_30fps/20221012_1_500_batch01hand_closeup_highSchoolGym/png'),
+    # 'zoom-suburbb-frameocc-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM_30fps/20221018_1_250_batch01hand_zoom_suburb_b/png'),
+    # 'closeup-suburbb-bmi-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM_30fps/20221019_1_250_highbmihand_closeup_suburb_b/png'),
+    # 'closeup-suburbc-bmi-bbox44': os.path.join(base_dir, 'data/training-images/BEDLAM_30fps/20221019_1_250_highbmihand_closeup_suburb_c/png'),
     
     
 
@@ -48,19 +48,19 @@ DATASET_FOLDERS = {
 DATASET_FILES = [
     {
         '3dpw-test-cam-smpl': os.path.join(base_dir, 'data/test-labels/3dpw_test.npz'),
-        'emdb-smpl': os.path.join(base_dir, 'data/test-labels/emdb_test.npz'),
-        'rich-smplx': os.path.join(base_dir, 'data/test-labels/rich_test.npz'),
-        'spec-test-smpl': os.path.join(base_dir, 'data/test-labels/spec_test.npz'),
-        'coco-val-smpl': os.path.join(base_dir, 'data/test-labels/coco_val.npz'),
+        # 'emdb-smpl': os.path.join(base_dir, 'data/test-labels/emdb_test.npz'),
+        # 'rich-smplx': os.path.join(base_dir, 'data/test-labels/rich_test.npz'),
+        # 'spec-test-smpl': os.path.join(base_dir, 'data/test-labels/spec_test.npz'),
+        # 'coco-val-smpl': os.path.join(base_dir, 'data/test-labels/coco_val.npz'),
     },
     {
-        'aic': os.path.join(base_dir, 'data//training-labels/aic-release.npz'),
-        'insta-1': os.path.join(base_dir, 'data//training-labels/insta1-release.npz'),
-        'insta-2': os.path.join(base_dir, 'data//training-labels/insta2-release.npz'),
-        'coco-train': os.path.join(base_dir, 'data/training-labels/coco-release.npz'),
-        'mpii-train': os.path.join(base_dir, 'data/training-labels/mpii-release.npz'),
+        # 'aic': os.path.join(base_dir, 'data//training-labels/aic-release.npz'),
+        # 'insta-1': os.path.join(base_dir, 'data//training-labels/insta1-release.npz'),
+        # 'insta-2': os.path.join(base_dir, 'data//training-labels/insta2-release.npz'),
+        # 'coco-train': os.path.join(base_dir, 'data/training-labels/coco-release.npz'),
+        # 'mpii-train': os.path.join(base_dir, 'data/training-labels/mpii-release.npz'),
 
-        'agora-body-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels/agora.npz'),
+        # 'agora-body-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels/agora.npz'),
         
         # bedlam single scene training 6 fps 
         # 'closeup-suburba-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels/20221011_1_250_batch01hand_closeup_suburb_a_6fps.npz'),
@@ -77,13 +77,13 @@ DATASET_FILES = [
         
         # bedlam single scene training 30 fps 
         'closeup-suburba-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-30fps-labels/20221011_1_250_batch01hand_closeup_suburb_a.npz'),
-        'closeup-suburbb-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-30fps-labels/20221011_1_250_batch01hand_closeup_suburb_b.npz'),
-        'closeup-suburbc-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-30fps-labels/20221011_1_250_batch01hand_closeup_suburb_c.npz'),
-        'closeup-suburbd-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-30fps-labels/20221011_1_250_batch01hand_closeup_suburb_d.npz'),
-        'closeup-gym-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-30fps-labels/20221012_1_500_batch01hand_closeup_highSchoolGym.npz'),
-        'zoom-suburbb-frameocc-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-30fps-labels/20221018_1_250_batch01hand_zoom_suburb_b.npz'),
-        'closeup-suburbb-bmi-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-30fps-labels/20221019_1_250_highbmihand_closeup_suburb_b.npz'),
-        'closeup-suburbc-bmi-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-30fps-labels/20221019_1_250_highbmihand_closeup_suburb_c.npz'),
+        # 'closeup-suburbb-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-30fps-labels/20221011_1_250_batch01hand_closeup_suburb_b.npz'),
+        # 'closeup-suburbc-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-30fps-labels/20221011_1_250_batch01hand_closeup_suburb_c.npz'),
+        # 'closeup-suburbd-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-30fps-labels/20221011_1_250_batch01hand_closeup_suburb_d.npz'),
+        # 'closeup-gym-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-30fps-labels/20221012_1_500_batch01hand_closeup_highSchoolGym.npz'),
+        # 'zoom-suburbb-frameocc-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-30fps-labels/20221018_1_250_batch01hand_zoom_suburb_b.npz'),
+        # 'closeup-suburbb-bmi-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-30fps-labels/20221019_1_250_highbmihand_closeup_suburb_b.npz'),
+        # 'closeup-suburbc-bmi-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-30fps-labels/20221019_1_250_highbmihand_closeup_suburb_c.npz'),
 
     }
 ]
