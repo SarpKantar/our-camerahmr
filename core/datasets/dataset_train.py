@@ -47,7 +47,7 @@ class DatasetTrain(Dataset):
         self.scale = self.data['scales']
         self.center = self.data['centers']
         if 'poses_cam' in self.data:
-            self.body_pose = self.data['poses_cam'][:, :NUM_PARAMS_SMPL*3].astype(np.float)
+            self.body_pose = self.data['poses_world'][:, :NUM_PARAMS_SMPL*3].astype(np.float)
         elif 'pose' in self.data:
             self.body_pose = self.data['pose'][:, :NUM_PARAMS_SMPL*3].astype(np.float) 
         else:
@@ -107,11 +107,13 @@ class DatasetTrain(Dataset):
         go = torch.from_numpy(item['smpl_params']['global_orient']).float().view(1, 3)
         body = torch.from_numpy(item['smpl_params']['body_pose']).float().view(1, (NUM_PARAMS_SMPL - 3) * 3)
         bet = torch.from_numpy(item['smpl_params']['betas']).float().view(1, -1)
+        #c_trans, trans_cam, smplx parameter
         c_trans = torch.from_numpy(item['translation'][:3]).float().view(1, 3)
         out = self.smplx(global_orient=go, body_pose=body, betas=bet, transl=c_trans)  
         verts = out.vertices[0]  
         
-        # 4) camera-space translation (only first 3 entries)
+        # 4) camera-space translation 
+        # cam_ext, cam_trans, vertices + trans
         t = torch.from_numpy(item['translation_visual'][:3]).float().view(1, 3)
         verts_cam = verts.unsqueeze(0) + t.unsqueeze(1)  
 
@@ -159,8 +161,10 @@ class DatasetTrain(Dataset):
                     }
         item['smpl_params'] = smpl_params
         #item['translation'] = self.cam_ext[index][:, 3]
+        # cam_ext, cam_trans, vertices + trans
         item['translation_visual'] = self.cam_ext[index][:, 3]
         if 'trans_cam' in self.data.files:
+            #c_trans, trans_cam, smplx parameter
             item['translation'] = self.trans_cam[index]
         
         img_patch_rgba = None
