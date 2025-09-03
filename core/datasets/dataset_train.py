@@ -47,7 +47,7 @@ class DatasetTrain(Dataset):
         self.scale = self.data['scales']
         self.center = self.data['centers']
         if 'poses_cam' in self.data:
-            self.body_pose = self.data['poses_world'][:, :NUM_PARAMS_SMPL*3].astype(np.float)
+            self.body_pose = self.data['poses_cam'][:, :NUM_PARAMS_SMPL*3].astype(np.float)
         elif 'pose' in self.data:
             self.body_pose = self.data['pose'][:, :NUM_PARAMS_SMPL*3].astype(np.float) 
         else:
