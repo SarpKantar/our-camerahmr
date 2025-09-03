@@ -75,13 +75,17 @@ class DatasetTrain(Dataset):
             model_type='smpl',   # SMPL (72D) since you slice to NUM_PARAMS_SMPL*3
             gender='neutral',
             ext='npz',
-            num_betas=NUM_BETAS,
+            num_betas=16,
             flat_hand_mean=True
         ).eval()
         self.smpl_faces = self.smpl.faces
 
         log.info(f'Loaded {self.dataset} dataset, num samples {self.length}')
     
+    def _maybe_rotate(self, img_bgr):
+        if self.rotate_flag:
+            return cv2.rotate(img_bgr, cv2.ROTATE_90_CLOCKWISE)
+        return img_bgr
     
     @torch.no_grad()
     def _render_mesh_on_full_image(self, item, tag='train'):
@@ -89,6 +93,7 @@ class DatasetTrain(Dataset):
         img = cv2.imread(item['imgname'], cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
         if img is None:
             return None
+        img = self._maybe_rotate(img)  
         img_rgb = img[:, :, ::-1].copy()
         h, w = img_rgb.shape[:2]
 
