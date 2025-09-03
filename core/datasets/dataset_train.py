@@ -75,7 +75,7 @@ class DatasetTrain(Dataset):
             model_type='smplx',   # SMPL (72D) since you slice to NUM_PARAMS_SMPL*3
             gender='neutral',
             ext='npz',
-            num_betas=10,
+            num_betas=NUM_BETAS,
             flat_hand_mean=True
         ).eval()
         self.smplx_faces = self.smplx.faces
@@ -87,6 +87,16 @@ class DatasetTrain(Dataset):
             return cv2.rotate(img_bgr, cv2.ROTATE_90_CLOCKWISE)
         return img_bgr
     
+    def _rotate_K_90cw(self, K, width, height):
+        # For cv2.ROTATE_90_CLOCKWISE (u,v)->(u',v') = (v, W-1-u)
+        fx, fy, cx, cy = K[0,0], K[1,1], K[0,2], K[1,2]
+        Kp = K.copy()
+        Kp[0,0] = fy              # fx' = fy
+        Kp[1,1] = fx              # fy' = fx
+        Kp[0,2] = cy              # cx' = cy
+        Kp[1,2] = (width - 1) - cx  # cy' = W - 1 - cx
+        return Kp
+
     @torch.no_grad()
     def _render_mesh_on_full_image(self, item, tag='train'):
         # 1) read full-res image
@@ -96,19 +106,23 @@ class DatasetTrain(Dataset):
         img = self._maybe_rotate(img)  
         img_rgb = img[:, :, ::-1].copy()
         h, w = img_rgb.shape[:2]
-
+  
         # 2) intrinsics from file (original image frame)
         K = item['cam_int'].astype(np.float32)
+
+        if self.rotate_flag:
+            W0, H0 = h, w   # because img is already rotated
+            K = self._rotate_K_90cw(K, width=W0, height=H0)
+            
         fx = float(K[0, 0])  # Renderer takes a single focal; fx is fine
 
         # 3) SMPL forward
         go = torch.from_numpy(item['smpl_params']['global_orient']).float().view(1, 3)
         body = torch.from_numpy(item['smpl_params']['body_pose']).float().view(1, (NUM_PARAMS_SMPL - 3) * 3)
         bet = torch.from_numpy(item['betas']).float().view(1, -1)
-        import ipdb;ipdb.set_trace()
         out = self.smplx(global_orient=go, body_pose=body, betas=bet)  
         verts = out.vertices[0]  
-        import ipdb;ipdb.set_trace()
+        
         # 4) camera-space translation (only first 3 entries)
         t = torch.from_numpy(item['translation'][:3]).float().view(1, 3)
         verts_cam = verts.unsqueeze(0) + t.unsqueeze(1)  
