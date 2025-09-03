@@ -216,7 +216,7 @@ class DatasetTrain(Dataset):
         def visualize_2d_cv_side_by_side(
             img_rgb, img_rgb_30fps, p2d, combined_path, *,
             color=(0, 255, 0), radius=2, thickness=-1, alpha=None,
-            labels=("original", "30fps"), sep_px=8
+            sep_px=8
         ):
             """
             Draw points on both images and save a single side-by-side image.
@@ -235,8 +235,8 @@ class DatasetTrain(Dataset):
             pts2 = _pts_to_pixels(p2d, w2, h2)
 
             # Draw overlays (returns BGR)
-            canv1 = _draw_points(im1, pts1, color=color, radius=radius, thickness=thickness, alpha=alpha, label=labels[0] if labels else None)
-            canv2 = _draw_points(im2, pts2, color=color, radius=radius, thickness=thickness, alpha=alpha, label=labels[1] if labels else None)
+            canv1 = _draw_points(im1, pts1, color=color, radius=radius, thickness=thickness, alpha=alpha)
+            canv2 = _draw_points(im2, pts2, color=color, radius=radius, thickness=thickness, alpha=alpha)
 
             # Match heights for clean hconcat
             if h1 != h2:
@@ -255,7 +255,7 @@ class DatasetTrain(Dataset):
 
         p2d = project(verts_cam[None], K[None])
         combined = os.path.join(DEBUG_FOLDER, f"2d_side_by_side_{tag}_{os.path.basename(item['imgname'])}")
-        visualize_2d_cv_side_by_side(img_rgb, img_rgb_30fps, p2d, combined, labels=("gen", "30fps"))
+        visualize_2d_cv_side_by_side(img_rgb, img_rgb_30fps, p2d, combined)
 
         '''
         # 5) render
