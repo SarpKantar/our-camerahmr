@@ -103,8 +103,7 @@ class DatasetTrain(Dataset):
 
         # 3) SMPL forward
         go = torch.from_numpy(item['smpl_params']['global_orient']).float().view(1, 3)
-        import ipdb;ipdb.set_trace()
-        body = torch.from_numpy(item['smpl_params']['body_pose']).float().view(1, (NUM_PARAMS_SMPL - 1) * 3)
+        body = torch.from_numpy(item['smpl_params']['body_pose']).float().view(1, (NUM_PARAMS_SMPL - 3) * 3)
         bet = torch.from_numpy(item['betas']).float().view(1, -1)
 
         out = self.smplx(global_orient=go, body_pose=body, betas=bet)  
@@ -156,7 +155,6 @@ class DatasetTrain(Dataset):
                     'body_pose': self.body_pose[index][3:66].astype(np.float32),
                     'betas': self.betas[index].astype(np.float32)
                     }
-        import ipdb;ipdb.set_trace()
         item['smpl_params'] = smpl_params
         item['translation'] = self.cam_ext[index][:, 3]
         if 'trans_cam' in self.data.files:
