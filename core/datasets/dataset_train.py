@@ -432,6 +432,7 @@ class DatasetTrain(Dataset):
 
         joints44_cam = smplx_get_44_joints(
             out=out,
+            smplx2smpl=SMPLX2SMPL,
             t_cam=torch.from_numpy(item['translation_visual'][:3]).float().view(1, 3).to('cpu') ,       # omit if you don't want the extra shift
             pose2rot=True      # True if go/body are axis-angle
         )  # [1,44,3]
