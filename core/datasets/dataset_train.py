@@ -315,8 +315,8 @@ class DatasetTrain(Dataset):
         c_trans = torch.from_numpy(item['translation'][:3]).float().view(1, 3)
         out = self.smplx(global_orient=go, body_pose=body, betas=bet, transl=c_trans)  
         joints3d = out.joints[0]  
-        
-        kpts2d =  project(joints3d, item['translation_visual'], K)
+        translation = torch.from_numpy(item['translation_visual']).float().view(1, 3)
+        kpts2d =  project(joints3d, translation, K)
         import ipdb; ipdb.set_trace()
         
         img_patch_rgba = None
