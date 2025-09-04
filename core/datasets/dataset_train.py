@@ -283,7 +283,7 @@ class DatasetTrain(Dataset):
         item['pose'] = self.body_pose[index]
         item['betas'] = self.betas[index]
         smpl_params = {'global_orient': self.body_pose[index][:3].astype(np.float32),
-                    'body_pose': self.body_pose[index][3:66].astype(np.float32),
+                    'body_pose': self.body_pose[index][3:72].astype(np.float32),
                     'betas': self.betas[index].astype(np.float32),
                     }
         item['smpl_params'] = smpl_params
