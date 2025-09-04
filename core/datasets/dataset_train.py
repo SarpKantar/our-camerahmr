@@ -47,7 +47,7 @@ class DatasetTrain(Dataset):
         self.scale = self.data['scales']
         self.center = self.data['centers']
         
-        self.keypoints = self.data['gtkps'][:,:NUM_JOINTS]
+        self.keypoints = self.data['gtkps']
         
         if 'poses_cam' in self.data:
             self.body_pose = self.data['poses_cam'][:, :NUM_PARAMS_SMPL*3].astype(np.float)
