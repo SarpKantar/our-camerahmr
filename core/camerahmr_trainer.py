@@ -286,7 +286,6 @@ class CameraHMR(pl.LightningModule):
             x = img_chw.detach().float().cpu()
             mean = torch.tensor(mean).view(3,1,1)
             std  = torch.tensor(std).view(3,1,1)
-            x = (x * std + mean).clamp(0, 1)            # back to [0,1]
             rgb = (x * 255.0).byte().permute(1,2,0).numpy()  # HWC
             return rgb
 
