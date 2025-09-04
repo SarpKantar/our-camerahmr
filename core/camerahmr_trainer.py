@@ -198,6 +198,18 @@ class CameraHMR(pl.LightningModule):
             translation=cam_t,
             cam_intrinsics=batch['cam_int'],
         )
+        if train:
+            gt_joints2d = perspective_projection(
+                batch['keypoints_3d'] ,
+                rotation=torch.eye(3, device=device).unsqueeze(0).expand(batch_size, -1, -1),
+                translation=batch['trans'],
+                cam_intrinsics=batch['cam_int'],
+            )
+            import ipdb; ipdb.set_trace()
+            batch['keypoints_2d'] = gt_joints2d
+            # TODO: compute keypoints_2d
+            # TODO: orig_keypoints_2d
+            
         if self.cfg.LOSS_WEIGHTS['VERTS2D'] or self.cfg.LOSS_WEIGHTS['VERTS2D_CROP'] or self.cfg.LOSS_WEIGHTS['VERTS_2D_NORM']:
             pred_verts_subsampled = self.downsample_mat.matmul(output['pred_vertices'])
 
@@ -247,7 +259,7 @@ class CameraHMR(pl.LightningModule):
                 break
 
     def compute_loss(self, batch: Dict, output: Dict, train: bool = True) -> torch.Tensor:
-
+        
         pred_smpl_params = output['pred_smpl_params']
         pred_keypoints_2d = output['pred_keypoints_2d']
         pred_keypoints_3d = output['pred_keypoints_3d']
@@ -260,7 +272,8 @@ class CameraHMR(pl.LightningModule):
         gt_keypoints_3d = batch['keypoints_3d']
         gt_smpl_params = batch['smpl_params']
 
-
+        # TODO: visualize keypoints_2d on cropped images
+        
         img_size = batch['img_size'].rot90().T.unsqueeze(1)
 
         loss_keypoints_3d = self.keypoint_3d_loss(pred_keypoints_3d, gt_keypoints_3d, pelvis_id=25+14)
