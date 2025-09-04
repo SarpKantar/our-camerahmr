@@ -13,14 +13,7 @@ from torchvision.transforms import Normalize
 
 import smplx
 from ..constants import NUM_PARAMS_SMPLX, SMPLX2SMPL, SMPLX_MODEL_DIR, SMPL_MODEL_DIR
-from .smpl_family.renderer_pyrd import Renderer
-from .smpl_family.smpl_wrapper import smplx_44_joints
 import re 
-
-from smplx.lbs import vertices2joints as v2j
-from .smpl_family.vertex_ids import VertexJointSelector, smplx_ids, split2face_feet_hand_parts
-
-import pickle, warnings
 
 log = get_pylogger(__name__)
 
@@ -53,6 +46,9 @@ class DatasetTrain(Dataset):
         self.imgname = self.data['imgnames']
         self.scale = self.data['scales']
         self.center = self.data['centers']
+        
+        self.keypoints = self.data['gtkps'][:,:NUM_JOINTS]
+        
         if 'poses_cam' in self.data:
             self.body_pose = self.data['poses_cam'][:, :NUM_PARAMS_SMPL*3].astype(np.float)
         elif 'pose' in self.data:
@@ -266,8 +262,8 @@ class DatasetTrain(Dataset):
         item = {}
         scale = self.scale[index].copy()
         center = self.center[index].copy()
-        
-       
+        keypoints_2d = self.keypoints[index].copy()
+        orig_keypoints_2d = self.keypoints[index].copy()
         center_x = center[0]
         center_y = center[1]
         bbox_size = expand_to_aspect_ratio(scale*200, target_aspect_ratio=self.BBOX_SHAPE).max()
@@ -299,144 +295,6 @@ class DatasetTrain(Dataset):
             #c_trans, trans_cam, smplx parameter
             item['translation'] = self.trans_cam[index]
         
-        
-        def project(points, cam_trans, cam_int):
-            points = points + cam_trans.unsqueeze(1)
-            cam_int = torch.tensor(cam_int).float()
-
-            projected_points = points / points[...,-1].unsqueeze(-1)
-            projected_points = torch.einsum('bij, bkj->bki', cam_int, projected_points.float())
-
-            return projected_points.detach().cpu().numpy()
-        
-        # 2) intrinsics from file (original image frame)
-        K = np.array(self.cam_int[index]).astype(np.float32)
-
-        # 3) SMPL forward
-        go = torch.from_numpy(item['smpl_params']['global_orient']).float().view(1, 3)
-        body = torch.from_numpy(item['smpl_params']['body_pose']).float().view(1, (NUM_PARAMS_SMPL - 3) * 3)
-        bet = torch.from_numpy(item['smpl_params']['betas']).float().view(1, -1)
-        #c_trans, trans_cam, smplx parameter
-        c_trans = torch.from_numpy(item['translation'][:3]).float().view(1, 3)
-        out = self.smplx(global_orient=go, body_pose=body, betas=bet, transl=c_trans)  
-        joints3d = out.joints[0]  
-        translation = torch.from_numpy(item['translation_visual']).float().squeeze()
-        #kpts2d =  project(joints3d, translation, K)
-
-        # OpenPose hand indices: MCPs + TIPs (thumb→pinky)
-        OPENPOSE_MCP = [2, 6, 10, 14, 18]
-        OPENPOSE_TIP = [4, 8, 12, 16, 20]
-
-        def _load_smplx2smpl(mapping_obj, V, device):
-            """
-            Accepts indices (24,), regressor (24,V), or a file path to either.
-            If it looks like a 72x72 pose map (flattened len==5184), we skip it (not for joints).
-            """
-            # materialize to numpy
-            if isinstance(mapping_obj, (list, tuple, np.ndarray, torch.Tensor)):
-                arr = np.asarray(mapping_obj if not isinstance(mapping_obj, torch.Tensor)
-                                else mapping_obj.detach().cpu().numpy())
-            elif isinstance(mapping_obj, str):
-                if mapping_obj.endswith(('.npy', '.npz')):
-                    arr = np.load(mapping_obj, allow_pickle=True)
-                    if isinstance(arr, np.lib.npyio.NpzFile):
-                        # try common keys, else default to first array
-                        for k in ['indices', 'SMPLX2SMPL', 'smplx2smpl', 'mapping', 'arr_0']:
-                            if k in arr: arr = arr[k]; break
-                else:
-                    with open(mapping_obj, 'rb') as f:
-                        obj = pickle.load(f)
-                    arr = obj.get('indices', obj.get('SMPLX2SMPL', obj.get('smplx2smpl', obj)))
-                arr = np.asarray(arr)
-            else:
-                raise ValueError(f"Unsupported SMPLX2SMPL type: {type(mapping_obj)}")
-
-            # Handle accidental pose map (72x72) files
-            if arr.ndim == 1 and int(np.sqrt(arr.size))**2 == arr.size:
-                side = int(np.sqrt(arr.size))
-                if side == 72:
-                    warnings.warn("SMPLX2SMPL looks like a 72x72 pose map; ignoring for joints.")
-                    return 'skip', None
-
-            # indices
-            if arr.ndim == 1 and arr.size == 24 and np.issubdtype(arr.dtype, np.integer):
-                return 'indices', torch.as_tensor(arr, dtype=torch.long, device=device)
-
-            # regressor rows=24, cols=V
-            if arr.ndim == 2 and arr.shape[0] == 24:
-                if arr.shape[1] != V:
-                    raise ValueError(f"Regressor V mismatch: file {arr.shape[1]} vs verts {V}")
-                return 'regressor', torch.tensor(arr, dtype=torch.float32, device=device)
-
-            # last resort: unrecognized → skip
-            warnings.warn(f"Unrecognized SMPLX2SMPL format {arr.shape}; will use out.joints[:,:24].")
-            return 'skip', None
-
-        @torch.no_grad()
-        def smplx_get_44_joints(
-            out,
-            smplx2smpl=None,           # can be path/indices/regressor; or None
-            t_cam=None,
-            pose2rot=True
-        ):
-            """
-            Returns [B,44,3] = [24 body] + [10 left hand] + [10 right hand].
-            No MANO npys required.
-            """
-            
-            verts = out.vertices
-            B, V, _ = verts.shape
-            dev, dty = verts.device, verts.dtype
-
-            # ---- Body 24 ----
-            if smplx2smpl is None:
-                mode = 'skip'; mapper = None
-            else:
-                mode, mapper = _load_smplx2smpl(smplx2smpl, V, dev)
-
-            if mode == 'indices':
-                if out.joints.shape[1] <= int(mapper.max()):
-                    raise ValueError(f"out.joints has {out.joints.shape[1]} joints; need > {int(mapper.max())}")
-                body24 = out.joints[:, mapper, :]                      # [B,24,3]
-            elif mode == 'regressor':
-                body24 = v2j(mapper, verts)                            # [B,24,3]
-            else:
-                # Fallback: take first 24 SMPL-X joints (works well for body)
-                if out.joints.shape[1] < 24:
-                    raise ValueError(f"Model output has {out.joints.shape[1]} joints; need >=24.")
-                warnings.warn("Using out.joints[:,:24] for body24 (no valid SMPLX2SMPL).")
-                body24 = out.joints[:, :24, :]
-
-            # ---- Hands: synthesize 21+21 from mesh, keep MCP+TIP (10/hand) ----
-            vjs = VertexJointSelector(vertex_ids=smplx_ids, use_hands=True, use_feet_keypoints=True)
-            ffh = vjs(verts)  # [B, N_ffh, 3]
-            _, _, hand_j = split2face_feet_hand_parts(ffh)  # [B,42,3] = L21 | R21
-            left21  = hand_j[:, :21, :]
-            right21 = hand_j[:, 21:42, :]
-
-            sel_mcp = torch.as_tensor(OPENPOSE_MCP, device=dev)
-            sel_tip = torch.as_tensor(OPENPOSE_TIP, device=dev)
-
-            l10 = torch.cat([left21[:, sel_mcp, :],  left21[:, sel_tip, :]],  dim=1)  # [B,10,3]
-            r10 = torch.cat([right21[:, sel_mcp, :], right21[:, sel_tip, :]], dim=1)  # [B,10,3]
-
-            joints44 = torch.cat([body24, l10, r10], dim=1)  # [B,44,3]
-
-            if t_cam is not None:
-                t_cam = torch.as_tensor(t_cam, dtype=dty, device=dev)
-                if t_cam.ndim == 2: t_cam = t_cam[:, None, :]
-                joints44 = joints44 + t_cam
-
-            return joints44
-
-        joints44_cam = smplx_get_44_joints(
-            out=out,
-            smplx2smpl=SMPLX2SMPL,
-            t_cam=torch.from_numpy(item['translation_visual'][:3]).float().view(1, 3).to('cpu') ,       # omit if you don't want the extra shift
-            pose2rot=True      # True if go/body are axis-angle
-        )  # [1,44,3]
-        import ipdb; ipdb.set_trace()
-        
         img_patch_rgba = None
         img_patch_cv = None
         img_patch_rgba, \
@@ -459,8 +317,8 @@ class DatasetTrain(Dataset):
         item['cam_int'] = np.array(self.cam_int[index]).astype(np.float32)
         item['img_disp'] = img_patch_cv
         item['img'] = img_patch
-        item['keypoints_2d'] = joints44_cam
-        item['orig_keypoints_2d'] =joints44_cam.copy()
+        item['keypoints_2d'] = keypoints_2d.astype(np.float32)
+        item['orig_keypoints_2d'] = orig_keypoints_2d
         item['box_center'] = new_center
         item['box_size'] = bbox_w * scale_aug
         item['img_size'] = 1.0 * img_size.copy()
