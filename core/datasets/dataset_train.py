@@ -19,7 +19,7 @@ import re
 
 log = get_pylogger(__name__)
 
-DEBUG = True
+DEBUG = False
 DEBUG_FOLDER = '/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images_generated_compare'
 os.makedirs(DEBUG_FOLDER, exist_ok=True)
 
@@ -60,7 +60,7 @@ class DatasetTrain(Dataset):
         self.betas = self.data['betas'].astype(np.float)[:,:NUM_BETAS] 
         self.shapes = self.data['betas'].astype(np.float)[:,:11] 
         self.cam_int = self.data['cam_int']
-        self.keypoints = self.data['gtkps'][:,:NUM_JOINTS]
+       
         self.length = self.scale.shape[0]
         if 'cam_ext' in self.data:
             self.cam_ext = self.data['cam_ext']
@@ -216,7 +216,7 @@ class DatasetTrain(Dataset):
         def visualize_2d_cv_side_by_side(
             img_rgb, img_rgb_30fps, p2d, combined_path, *,
             color=(0, 255, 0), radius=2, thickness=-1, alpha=None,
-            labels=("original", "30fps"), sep_px=8
+            labels=None, sep_px=8
         ):
             """
             Draw points on both images and save a single side-by-side image.
@@ -252,33 +252,17 @@ class DatasetTrain(Dataset):
 
             os.makedirs(os.path.dirname(combined_path), exist_ok=True)
             cv2.imwrite(combined_path, out)
-
+        
         p2d = project(verts_cam[None], K[None])
         combined = os.path.join(DEBUG_FOLDER, f"2d_side_by_side_{tag}_{os.path.basename(item['imgname'])}")
-        visualize_2d_cv_side_by_side(img_rgb, img_rgb_30fps, p2d, combined, labels=("gen", "30fps"))
-
-        '''
-        # 5) render
-        renderer = Renderer(focal_length=fx, img_w=w, img_h=h, faces=self.smplx_faces)
-        vis_rgb = renderer.render_front_view(
-            verts_cam[None].detach().cpu().numpy(),
-            bg_img_rgb=img_rgb
-        )
-
-        # 6) save and also attach to item
-        out_path = os.path.join(DEBUG_FOLDER, f"{tag}_{os.path.basename(item['imgname'])}")
-        cv2.imwrite(out_path, vis_rgb[:, :, ::-1])
-        item['mesh_vis_full'] = vis_rgb[:, :, ::-1]
-        item['mesh_vis_full_path'] = out_path
-        return out_path
-        '''
+        visualize_2d_cv_side_by_side(img_rgb, img_rgb_30fps, p2d, combined)
 
     def __getitem__(self, index):
         item = {}
         scale = self.scale[index].copy()
         center = self.center[index].copy()
-        keypoints_2d = self.keypoints[index].copy()
-        orig_keypoints_2d = self.keypoints[index].copy()
+        
+       
         center_x = center[0]
         center_y = center[1]
         bbox_size = expand_to_aspect_ratio(scale*200, target_aspect_ratio=self.BBOX_SHAPE).max()
@@ -302,6 +286,7 @@ class DatasetTrain(Dataset):
                     'betas': self.betas[index].astype(np.float32),
                     }
         item['smpl_params'] = smpl_params
+        
         #item['translation'] = self.cam_ext[index][:, 3]
         # cam_ext, cam_trans, vertices + trans
         item['translation_visual'] = self.cam_ext[index][:, 3]
@@ -331,8 +316,7 @@ class DatasetTrain(Dataset):
         item['cam_int'] = np.array(self.cam_int[index]).astype(np.float32)
         item['img_disp'] = img_patch_cv
         item['img'] = img_patch
-        item['keypoints_2d'] = keypoints_2d.astype(np.float32)
-        item['orig_keypoints_2d'] = orig_keypoints_2d
+       
         item['box_center'] = new_center
         item['box_size'] = bbox_w * scale_aug
         item['img_size'] = 1.0 * img_size.copy()
@@ -340,6 +324,39 @@ class DatasetTrain(Dataset):
         item['_trans'] = trans
         item['imgname'] = imgname
         item['dataset'] = self.dataset
+        
+        def project(points, cam_int):
+            # points = points + cam_trans.unsqueeze(1)
+            cam_int = torch.tensor(cam_int).float()
+
+            projected_points = points / points[...,-1].unsqueeze(-1)
+            projected_points = torch.einsum('bij, bkj->bki', cam_int, projected_points.float())
+
+            return projected_points.detach().cpu().numpy()
+        
+        # 2) intrinsics from file (original image frame)
+        K = item['cam_int'].astype(np.float32)
+        fx = float(K[0, 0]) 
+
+        # 3) SMPL forward
+        go = torch.from_numpy(item['smpl_params']['global_orient']).float().view(1, 3)
+        body = torch.from_numpy(item['smpl_params']['body_pose']).float().view(1, (NUM_PARAMS_SMPL - 3) * 3)
+        bet = torch.from_numpy(item['smpl_params']['betas']).float().view(1, -1)
+        #c_trans, trans_cam, smplx parameter
+        c_trans = torch.from_numpy(item['translation'][:3]).float().view(1, 3)
+        out = self.smplx(global_orient=go, body_pose=body, betas=bet, transl=c_trans)  
+        verts = out.vertices[0]  
+        
+        # 4) camera-space translation 
+        # cam_ext, cam_trans, vertices + trans
+        t = torch.from_numpy(item['translation_visual'][:3]).float().view(1, 3)
+        verts_cam = verts + t
+        
+        kpts2d =  project(verts_cam[None], K[None])
+        import ipdb; ipdb.set_trace()
+        item['keypoints_2d'] = kpts2d
+        item['orig_keypoints_2d'] = kpts2d.copy()
+        
         #debug image
         if DEBUG:
             self._render_mesh_on_full_image(item, tag='train')
