@@ -374,8 +374,7 @@ class DatasetTrain(Dataset):
 
         @torch.no_grad()
         def smplx_get_44_joints(
-            smplx_layer,
-            global_orient, body_pose, betas, transl,
+            out,
             smplx2smpl=None,           # can be path/indices/regressor; or None
             t_cam=None,
             pose2rot=True
@@ -384,10 +383,7 @@ class DatasetTrain(Dataset):
             Returns [B,44,3] = [24 body] + [10 left hand] + [10 right hand].
             No MANO npys required.
             """
-            out = smplx_layer(
-                global_orient=global_orient, body_pose=body_pose,
-                betas=betas, transl=transl, pose2rot=pose2rot
-            )
+            
             verts = out.vertices
             B, V, _ = verts.shape
             dev, dty = verts.device, verts.dtype
