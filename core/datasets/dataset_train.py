@@ -294,6 +294,37 @@ class DatasetTrain(Dataset):
             #c_trans, trans_cam, smplx parameter
             item['translation'] = self.trans_cam[index]
         
+        
+        def project(points, cam_int):
+            # points = points + cam_trans.unsqueeze(1)
+            cam_int = torch.tensor(cam_int).float()
+
+            projected_points = points / points[...,-1].unsqueeze(-1)
+            projected_points = torch.einsum('bij, bkj->bki', cam_int, projected_points.float())
+
+            return projected_points.detach().cpu().numpy()
+        
+        # 2) intrinsics from file (original image frame)
+        K = np.array(self.cam_int[index]).astype(np.float32)
+        fx = float(K[0, 0]) 
+
+        # 3) SMPL forward
+        go = torch.from_numpy(item['smpl_params']['global_orient']).float().view(1, 3)
+        body = torch.from_numpy(item['smpl_params']['body_pose']).float().view(1, (NUM_PARAMS_SMPL - 3) * 3)
+        bet = torch.from_numpy(item['smpl_params']['betas']).float().view(1, -1)
+        #c_trans, trans_cam, smplx parameter
+        c_trans = torch.from_numpy(item['translation'][:3]).float().view(1, 3)
+        out = self.smplx(global_orient=go, body_pose=body, betas=bet, transl=c_trans)  
+        verts = out.vertices[0]  
+        
+        # 4) camera-space translation 
+        # cam_ext, cam_trans, vertices + trans
+        t = torch.from_numpy(item['translation_visual'][:3]).float().view(1, 3)
+        verts_cam = verts + t
+        
+        kpts2d =  project(verts_cam[None], K[None])
+        import ipdb; ipdb.set_trace()
+        
         img_patch_rgba = None
         img_patch_cv = None
         img_patch_rgba, \
@@ -316,7 +347,8 @@ class DatasetTrain(Dataset):
         item['cam_int'] = np.array(self.cam_int[index]).astype(np.float32)
         item['img_disp'] = img_patch_cv
         item['img'] = img_patch
-       
+        item['keypoints_2d'] = kpts2d
+        item['orig_keypoints_2d'] = kpts2d.copy()
         item['box_center'] = new_center
         item['box_size'] = bbox_w * scale_aug
         item['img_size'] = 1.0 * img_size.copy()
@@ -324,38 +356,6 @@ class DatasetTrain(Dataset):
         item['_trans'] = trans
         item['imgname'] = imgname
         item['dataset'] = self.dataset
-        
-        def project(points, cam_int):
-            # points = points + cam_trans.unsqueeze(1)
-            cam_int = torch.tensor(cam_int).float()
-
-            projected_points = points / points[...,-1].unsqueeze(-1)
-            projected_points = torch.einsum('bij, bkj->bki', cam_int, projected_points.float())
-
-            return projected_points.detach().cpu().numpy()
-        
-        # 2) intrinsics from file (original image frame)
-        K = item['cam_int'].astype(np.float32)
-        fx = float(K[0, 0]) 
-
-        # 3) SMPL forward
-        go = torch.from_numpy(item['smpl_params']['global_orient']).float().view(1, 3)
-        body = torch.from_numpy(item['smpl_params']['body_pose']).float().view(1, (NUM_PARAMS_SMPL - 3) * 3)
-        bet = torch.from_numpy(item['smpl_params']['betas']).float().view(1, -1)
-        #c_trans, trans_cam, smplx parameter
-        c_trans = torch.from_numpy(item['translation'][:3]).float().view(1, 3)
-        out = self.smplx(global_orient=go, body_pose=body, betas=bet, transl=c_trans)  
-        verts = out.vertices[0]  
-        
-        # 4) camera-space translation 
-        # cam_ext, cam_trans, vertices + trans
-        t = torch.from_numpy(item['translation_visual'][:3]).float().view(1, 3)
-        verts_cam = verts + t
-        
-        kpts2d =  project(verts_cam[None], K[None])
-        import ipdb; ipdb.set_trace()
-        item['keypoints_2d'] = kpts2d
-        item['orig_keypoints_2d'] = kpts2d.copy()
         
         #debug imag
         if DEBUG:
