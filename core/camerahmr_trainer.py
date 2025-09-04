@@ -199,15 +199,14 @@ class CameraHMR(pl.LightningModule):
             cam_intrinsics=batch['cam_int'],
         )
         if train:
-            import ipdb; ipdb.set_trace()
             gt_joints2d = perspective_projection(
-                batch['keypoints_3d'] ,
+                batch['keypoints_3d'][...,:3],
                 rotation=torch.eye(3, device=device).unsqueeze(0).expand(batch_size, -1, -1),
-                translation=batch['_trans'],
+                translation=batch['_trans'][:,0],
                 cam_intrinsics=batch['cam_int'],
             )
-            import ipdb; ipdb.set_trace()
-            batch['keypoints_2d'] = gt_joints2d
+            batch['keypoints_2d_gt_calculated'] = gt_joints2d
+            batch['keypoints_2d_orig_calculated'] = gt_joints2d
             # TODO: compute keypoints_2d
             # TODO: orig_keypoints_2d
             
@@ -274,6 +273,7 @@ class CameraHMR(pl.LightningModule):
         gt_smpl_params = batch['smpl_params']
 
         # TODO: visualize keypoints_2d on cropped images
+        import ipdb; ipdb.set_trace()
         
         img_size = batch['img_size'].rot90().T.unsqueeze(1)
 
