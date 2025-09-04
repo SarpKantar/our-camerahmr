@@ -106,7 +106,7 @@ class CameraHMR(pl.LightningModule):
         # Use RGB image as input
         x = batch['img']
         batch_size = x.shape[0]
-        
+
         # Compute conditioning features using the backbone
         # if using ViT backbone, we need to use a different aspect ratio
         conditioning_feats = self.backbone(x[:,:,:,32:-32])
@@ -202,7 +202,7 @@ class CameraHMR(pl.LightningModule):
             gt_joints2d = perspective_projection(
                 batch['keypoints_3d'] ,
                 rotation=torch.eye(3, device=device).unsqueeze(0).expand(batch_size, -1, -1),
-                translation=batch['trans'],
+                translation=batch['_trans'],
                 cam_intrinsics=batch['cam_int'],
             )
             import ipdb; ipdb.set_trace()
