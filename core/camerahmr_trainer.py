@@ -106,7 +106,7 @@ class CameraHMR(pl.LightningModule):
         # Use RGB image as input
         x = batch['img']
         batch_size = x.shape[0]
-        
+        import ipdb; ipdb.set_trace()
         # Compute conditioning features using the backbone
         # if using ViT backbone, we need to use a different aspect ratio
         conditioning_feats = self.backbone(x[:,:,:,32:-32])
