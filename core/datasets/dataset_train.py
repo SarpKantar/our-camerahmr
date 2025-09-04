@@ -335,7 +335,7 @@ class DatasetTrain(Dataset):
         ):
             """
             Returns [B,44,3] = [24 body] + [10 left hand] + [10 right hand],
-            without MANO regressors.
+            without MANO regressors
             """
             verts = out.vertices
             B, V, _ = verts.shape
