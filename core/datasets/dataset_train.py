@@ -316,11 +316,11 @@ class DatasetTrain(Dataset):
         out = self.smplx(global_orient=go, body_pose=body, betas=bet, transl=c_trans)  
         joints3d = out.joints[0]  
         translation = torch.from_numpy(item['translation_visual']).float().squeeze()
-        kpts2d =  project(joints3d, translation, K)
+        #kpts2d =  project(joints3d, translation, K)
         joints44_cam = smplx_44_joints(
             smplx_layer=self.smplx,     # your extended SMPLX instance
             out=out,                    # SMPLOutput from your forward
-            t_cam=t,                    # add this if you want camera space
+            t_cam= torch.from_numpy(item['translation_visual'][:3]).float().view(1, 3),  # add this if you want camera space
             smplx_model_dir=SMPLX_MODEL_DIR
         )  # -> [44,3]
         import ipdb; ipdb.set_trace()
@@ -347,8 +347,8 @@ class DatasetTrain(Dataset):
         item['cam_int'] = np.array(self.cam_int[index]).astype(np.float32)
         item['img_disp'] = img_patch_cv
         item['img'] = img_patch
-        item['keypoints_2d'] = kpts2d
-        item['orig_keypoints_2d'] = kpts2d.copy()
+        item['keypoints_2d'] = joints44_cam
+        item['orig_keypoints_2d'] =joints44_cam.copy()
         item['box_center'] = new_center
         item['box_size'] = bbox_w * scale_aug
         item['img_size'] = 1.0 * img_size.copy()
