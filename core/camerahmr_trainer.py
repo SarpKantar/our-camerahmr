@@ -259,7 +259,64 @@ class CameraHMR(pl.LightningModule):
         # Get annotations
         gt_keypoints_3d = batch['keypoints_3d']
         gt_smpl_params = batch['smpl_params']
+        
+        # test image
+        IMAGE_MEAN = [0.485, 0.456, 0.406]
+        IMAGE_STD  = [0.229, 0.224, 0.225]
+        def denorm_to_rgb_uint8(img_chw, mean=IMAGE_MEAN, std=IMAGE_STD):
+            """
+            img_chw: torch.Tensor [3,H,W], normalized ((x - mean)/std), any dtype/device
+            returns: np.uint8 HxWx3 (RGB)
+            """
+            x = img_chw.detach().float().cpu()
+            mean = torch.tensor(mean).view(3,1,1)
+            std  = torch.tensor(std).view(3,1,1)
+            x = (x * std + mean).clamp(0, 1)
+            rgb = (x * 255.0).byte().permute(1,2,0).numpy()  # HWC
+            return rgb
 
+        def kps_to_pixels(kps, w, h, scale_from=None):
+            """
+            kps: torch.Tensor/np.ndarray [N,2] or [N,3] on any device
+            If values are in [0,1], scales by (w,h).
+            If scale_from=(W0,H0) is given, scales by (w/W0, h/H0).
+            """
+            pts = torch.as_tensor(kps).detach().float().cpu().numpy()
+            if pts.ndim != 2 or pts.shape[1] not in (2,3):
+                raise ValueError(f"Expected [N,2] or [N,3], got {pts.shape}")
+            if pts.shape[1] == 3:  # homogeneous or [x,y,z]
+                z = np.maximum(pts[:,2:3], 1e-8)
+                pts = pts[:,:2] / z
+
+            if scale_from is not None:
+                sx, sy = w / float(scale_from[0]), h / float(scale_from[1])
+                pts = pts * np.array([sx, sy])[None, :]
+            elif np.all(pts >= 0) and np.max(pts) <= 1.1:  # looks normalized
+                pts = pts * np.array([w, h])[None, :]
+
+            return np.round(pts).astype(int)
+        
+        def save_keypoints_overlay(img_chw, kps_2d, out_path, radius=2, color=(0,255,0),
+                                thickness=-1, scale_from=None):
+            """
+            Draws 2D keypoints on a normalized CHW image and saves with OpenCV.
+            - img_chw: [3,H,W] tensor (normalized)
+            - kps_2d:  [N,2] (or [N,3]) tensor on any device
+            - scale_from: optional (W0,H0) if keypoints are in a different pixel space
+            """
+            rgb = denorm_to_rgb_uint8(img_chw)           # HxWx3 RGB
+            h, w = rgb.shape[:2]
+            pts = kps_to_pixels(kps_2d, w, h, scale_from=scale_from)
+            
+            bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+            for i, (x, y) in enumerate(pts):
+                if 0 <= x < w and 0 <= y < h:
+                    cv2.circle(bgr, (int(x), int(y)), radius, color, thickness, lineType=cv2.LINE_AA)
+            rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+            os.makedirs(os.path.dirname(out_path), exist_ok=True)
+            cv2.imwrite(out_path, rgb)
+            
+        import ipdb; ipdb.set_trace()
 
         img_size = batch['img_size'].rot90().T.unsqueeze(1)
 
