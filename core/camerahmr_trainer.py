@@ -278,7 +278,7 @@ class CameraHMR(pl.LightningModule):
         
         IMAGE_MEAN = [0.485, 0.456, 0.406]
         IMAGE_STD  = [0.229, 0.224, 0.225]
-        def _denorm_to_rgb_uint8(img_chw, mean=IMAGE_MEAN, std=IMAGE_STD):
+        def denorm_to_rgb_uint8(img_chw, mean=IMAGE_MEAN, std=IMAGE_STD):
             """
             img_chw: torch.Tensor [3,H,W], normalized ((x - mean)/std), any dtype/device
             returns: np.uint8 HxWx3 (RGB)
@@ -290,7 +290,7 @@ class CameraHMR(pl.LightningModule):
             rgb = (x * 255.0).byte().permute(1,2,0).numpy()  # HWC
             return rgb
 
-        def _kps_to_pixels(kps, w, h, scale_from=None):
+        def kps_to_pixels(kps, w, h, scale_from=None):
             """
             kps: torch.Tensor/np.ndarray [N,2] or [N,3] on any device
             If values are in [0,1], scales by (w,h).
@@ -311,34 +311,31 @@ class CameraHMR(pl.LightningModule):
 
             return np.round(pts).astype(int)
 
-        def save_keypoints_overlay(img_chw, kps_2d, out_path,
-                               radius=2, color_rgb=(0,255,0),
-                               thickness=-1, scale_from=None):
+        def save_keypoints_overlay(img_chw, kps_2d, out_path, radius=2, color=(0,255,0),
+                                thickness=-1, scale_from=None):
             """
-            Saves an **RGB** PNG/JPG with keypoints drawn.
-            - img_chw: [3,H,W] normalized tensor
-            - kps_2d:  [N,2] (or [N,3]) tensor/array
-            - color_rgb: draw color in RGB; we internally flip to BGR for OpenCV drawing,
-                        but keep the image in RGB on disk.
+            Draws 2D keypoints on a normalized CHW image and saves with OpenCV.
+            - img_chw: [3,H,W] tensor (normalized)
+            - kps_2d:  [N,2] (or [N,3]) tensor on any device
+            - scale_from: optional (W0,H0) if keypoints are in a different pixel space
             """
-            rgb = _denorm_to_rgb_uint8(img_chw)           
+            rgb = denorm_to_rgb_uint8(img_chw)           # HxWx3 RGB
             h, w = rgb.shape[:2]
-            pts = _kps_to_pixels(kps_2d, w, h, scale_from=scale_from)
+            pts = kps_to_pixels(kps_2d, w, h, scale_from=scale_from)
 
-            canvas = rgb.copy()                              
-            color_bgr = (int(color_rgb[2]), int(color_rgb[1]), int(color_rgb[0]))
-            for (x, y) in pts:
+            bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+            for i, (x, y) in enumerate(pts):
                 if 0 <= x < w and 0 <= y < h:
-                    cv2.circle(canvas, (int(x), int(y)), radius, color_bgr, thickness, lineType=cv2.LINE_AA)
-
+                    cv2.circle(bgr, (int(x), int(y)), radius, color, thickness, lineType=cv2.LINE_AA)
+                   
             os.makedirs(os.path.dirname(out_path), exist_ok=True)
-            cv2.imwrite(out_path, canvas)   
+            cv2.imwrite(out_path, bgr)
             
         i = 0
         img_chw = batch['img'][i]                        # [3,256,256], normalized
         kps2d   = batch['keypoints_2d_gt_calculated'][i] # [44,2], on cuda half
         import ipdb; ipdb.set_trace()
-        save_keypoints_overlay(img_chw, kps2d, "/lustre/home/mkocabas/projects/our-camerahmr/camhmr_output/camhmr_output/bedlam_prep_debug_images_generated_compare/kpts.png")
+        save_keypoints_overlay(img_chw, kps2d, "/lustre/home/mkocabas/projects/logs/camhmr_output/camhmr_output/bedlam_prep_debug_images_generated_compare/kpts.png")
 
         img_size = batch['img_size'].rot90().T.unsqueeze(1)
 
