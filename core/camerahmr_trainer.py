@@ -333,7 +333,7 @@ class CameraHMR(pl.LightningModule):
         img_chw = batch['img'][i]                        # [3,256,256], normalized
         kps2d   = batch['keypoints_2d_gt_calculated'][i] # [44,2], on cuda half
         import ipdb; ipdb.set_trace()
-        save_keypoints_overlay(img_chw, kps2d, "/lustre/home/mkocabas/projects/logs/camhmr_output/camhmr_output/bedlam_prep_debug_images_generated_compare/kpts.png")
+        save_keypoints_overlay(img_chw, kps2d, "/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images_generated_compare")
 
         img_size = batch['img_size'].rot90().T.unsqueeze(1)
 
