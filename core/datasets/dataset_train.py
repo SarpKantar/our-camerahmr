@@ -319,6 +319,7 @@ class DatasetTrain(Dataset):
         new_center = np.array([cx, cy])
         img_patch = img_patch_rgba[:3,:,:]
         item['cam_int'] = np.array(self.cam_int[index]).astype(np.float32)
+        item['cam_ext'] = np.array(self.cam_ext[index]).astype(np.float32)
         item['img_disp'] = img_patch_cv
         item['img'] = img_patch
         item['keypoints_2d'] = keypoints_2d.astype(np.float32)
