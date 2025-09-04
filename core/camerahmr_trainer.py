@@ -286,6 +286,7 @@ class CameraHMR(pl.LightningModule):
             x = img_chw.detach().float().cpu()
             mean = torch.tensor(mean).view(3,1,1)
             std  = torch.tensor(std).view(3,1,1)
+            x = (x * std + mean).clamp(0, 1)
             rgb = (x * 255.0).byte().permute(1,2,0).numpy()  # HWC
             return rgb
 
@@ -334,7 +335,7 @@ class CameraHMR(pl.LightningModule):
         img_chw = batch['img'][i]                        # [3,256,256], normalized
         kps2d   = batch['keypoints_2d_gt_calculated'][i] # [44,2], on cuda half
         import ipdb; ipdb.set_trace()
-        save_keypoints_overlay(img_chw, kps2d, "/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images_generated_compare")
+        save_keypoints_overlay(img_chw, kps2d, "/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images_generated_compare/kpts.png")
 
         img_size = batch['img_size'].rot90().T.unsqueeze(1)
 
