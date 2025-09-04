@@ -332,11 +332,11 @@ class CameraHMR(pl.LightningModule):
             cv2.imwrite(out_path, rgb)
             
         i = 0
-        img_chw = batch['img'][i]                      # [3,256,256]
+       c         # [3,256,256]
         kps2d = batch['keypoints_2d_gt_calculated'][i] # [44,2]
         translation = batch['_trans'][i]
 
-        kps2d[:, :2] = trans_points2d_parallel(kps2d.unsqueeze(0), translation.unsqueeze(0))
+        kps2d[:, :2] = trans_points2d_parallel(kps2d[:, :2].unsqueeze(0), translation.unsqueeze(0))
         
         import ipdb; ipdb.set_trace()
         save_keypoints_overlay(img_chw, kps2d, "/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images_generated_compare/kpts.png")
