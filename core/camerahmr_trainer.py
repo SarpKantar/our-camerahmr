@@ -339,8 +339,7 @@ class CameraHMR(pl.LightningModule):
         translation_eyed[:2, :3] = translation
         
         kps2d[:, :2] = trans_points2d_parallel(kps2d.unsqueeze(0) , translation_eyed.unsqueeze(0))
-        kps2d[:, :-1] = kps2d[:, :-1] / 256 - 0.5
-      
+        
         import ipdb; ipdb.set_trace()
         save_keypoints_overlay(img_chw, kps2d, "/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images_generated_compare/kpts.png")
 
