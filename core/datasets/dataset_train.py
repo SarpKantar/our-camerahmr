@@ -17,6 +17,10 @@ from .smpl_family.renderer_pyrd import Renderer
 from .smpl_family.smpl_wrapper import smplx_44_joints
 import re 
 
+from smplx.lbs import vertices2joints as v2j
+from smpl_family.vertex_ids import VertexJointSelector, smplx_ids, split2face_feet_hand_parts
+
+
 log = get_pylogger(__name__)
 
 DEBUG = False
@@ -318,59 +322,54 @@ class DatasetTrain(Dataset):
         translation = torch.from_numpy(item['translation_visual']).float().squeeze()
         #kpts2d =  project(joints3d, translation, K)
 
-        from smplx.lbs import vertices2joints as v2j
-
-        # Keep MCP + TIP per finger in MANO order (thumb→pinky)
-        MANO_KEEP_10 = [1, 4,  5, 8,  9,12,  13,16,  17,20]
+        # OpenPose hand indices: MCPs + TIPs (thumb→pinky)
+        OPENPOSE_MCP = [2, 6, 10, 14, 18]
+        OPENPOSE_TIP = [4, 8, 12, 16, 20]
 
         @torch.no_grad()
-        def smplx_get_44_joints(
+        def smplx_get_44_joints_no_mano(
             out,
-            smplx2smpl_path,                   # e.g. ".../smplx2smpl_joints.npy" (24 x 10475)
-            smplx_model_dir,                   # dir containing J_regressor_mano_LEFT/RIGHT.npy
-            t_cam=None,                        # optional [1,3] or [B,3] camera-space shift
+            smplx2smpl_path,                   # 24x10475 regressor npy (SMPL-24 from SMPL-X verts)
+            t_cam=None,                        # optional [B,3] camera-space shift to add
             pose2rot=True
         ):
             """
-            Returns joints_44 as [B,44,3] in the same space as verts (+ t_cam if provided).
+            Returns [B,44,3] = [24 body] + [10 left hand] + [10 right hand],
+            without MANO regressors.
             """
-        
             verts = out.vertices
             B, V, _ = verts.shape
-            device = verts.device
-            dtype  = verts.dtype
+            dev, dty = verts.device, verts.dtype
 
-            # --- body 24 from SMPL regressor on SMPL-X verts ---
-            J_body = torch.tensor(np.load(smplx2smpl_path), dtype=torch.float32, device=device)[:24]  # [24, V]
-            assert J_body.shape == (24, V), f"Expected {24}x{V}, got {J_body.shape}"
+            # --- body 24 via SMPL regressor (24 x 10475) ---
+            J_body = torch.tensor(np.load(smplx2smpl_path), dtype=torch.float32, device=dev)  # [24,V]
+            assert J_body.shape == (24, V), f"smplx2smpl regressor must be [24,{V}], got {J_body.shape}"
             body24 = v2j(J_body, verts)  # [B,24,3]
 
-            # --- hands: MANO regressors (21 joints per hand) ---
-            jl = os.path.join(smplx_model_dir, "J_regressor_mano_LEFT.npy")
-            jr = os.path.join(smplx_model_dir, "J_regressor_mano_RIGHT.npy")
-            if not (os.path.isfile(jl) and os.path.isfile(jr)):
-                raise FileNotFoundError(f"Missing MANO regressors:\n  {jl}\n  {jr}")
+            # --- hand 21+21 from vertices using your VertexJointSelector ---
+            vjs = VertexJointSelector(vertex_ids=smplx_ids, use_hands=True, use_feet_keypoints=True)
+            ffh = vjs(verts)                                # [B, Nffh, 3]
+            face_j, feet_j, hand_j = split2face_feet_hand_parts(ffh)  # hand_j: [B,42,3] = L21 | R21
+            assert hand_j.shape[1] >= 42, f"Expected at least 42 hand joints, got {hand_j.shape}"
 
-            J_L = torch.tensor(np.load(jl), dtype=torch.float32, device=device)  # [21, V]
-            J_R = torch.tensor(np.load(jr), dtype=torch.float32, device=device)  # [21, V]
-            assert J_L.shape == (21, V) and J_R.shape == (21, V)
+            left21  = hand_j[:, :21, :]                     # [B,21,3]
+            right21 = hand_j[:, 21:42, :]                   # [B,21,3]
 
-            l21 = v2j(J_L, verts)  # [B,21,3]
-            r21 = v2j(J_R, verts)  # [B,21,3]
-            l10 = l21[:, MANO_KEEP_10, :]     # [B,10,3]
-            r10 = r21[:, MANO_KEEP_10, :]     # [B,10,3]
+            l10 = torch.cat([left21[:, OPENPOSE_MCP, :],  left21[:, OPENPOSE_TIP, :]],  dim=1)   # [B,10,3]
+            r10 = torch.cat([right21[:, OPENPOSE_MCP, :], right21[:, OPENPOSE_TIP, :]], dim=1)   # [B,10,3]
 
             joints44 = torch.cat([body24, l10, r10], dim=1)  # [B,44,3]
 
             if t_cam is not None:
-                t_cam = torch.as_tensor(t_cam, dtype=dtype, device=device)  # [1,3] or [B,3]
-                if t_cam.ndim == 2: t_cam = t_cam[:, None, :]               # -> [B,1,3]
+                t_cam = torch.as_tensor(t_cam, dtype=dty, device=dev)
+                if t_cam.ndim == 2: t_cam = t_cam[:, None, :]   # [B,1,3]
                 joints44 = joints44 + t_cam
 
             return joints44
+
         
         joints44_cam = smplx_get_44_joints(
-            out,
+            out=out,
             smplx2smpl_path='/lustre/home/mkocabas/projects/our-camerahmr/core/datasets/smpl_family/smplx2smpl_joints.npy',
             smplx_model_dir=SMPLX_MODEL_DIR,
             t_cam=torch.from_numpy(item['translation_visual'][:3]).float().view(1, 3).to('cpu') ,       # omit if you don't want the extra shift
