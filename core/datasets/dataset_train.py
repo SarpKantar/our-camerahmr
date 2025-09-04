@@ -50,8 +50,11 @@ class DatasetTrain(Dataset):
         self.keypoints = self.data['gtkps']
         
         if 'poses_cam' in self.data:
-            import ipdb; ipdb.set_trace()
-            self.body_pose = self.data['poses_cam'][:, :NUM_PARAMS_SMPL*3].astype(np.float)
+            x = self.data['poses_cam'][:, :66]  
+            pad = [(0, 0)] * x.ndim
+            pad[-1] = (0, 6)  
+            x72 = np.pad(x, pad, mode='constant', constant_values=0) 
+            self.body_pose = x72[:, :NUM_PARAMS_SMPL*3].astype(np.float)
         elif 'pose' in self.data:
             self.body_pose = self.data['pose'][:, :NUM_PARAMS_SMPL*3].astype(np.float) 
         else:
