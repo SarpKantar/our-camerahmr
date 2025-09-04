@@ -18,7 +18,7 @@ from .smpl_family.smpl_wrapper import smplx_44_joints
 import re 
 
 from smplx.lbs import vertices2joints as v2j
-from smpl_family.vertex_ids import VertexJointSelector, smplx_ids, split2face_feet_hand_parts
+from .smpl_family.vertex_ids import VertexJointSelector, smplx_ids, split2face_feet_hand_parts
 
 
 log = get_pylogger(__name__)
