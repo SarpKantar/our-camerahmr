@@ -14,7 +14,7 @@ from torchvision.transforms import Normalize
 import smplx
 from ..constants import NUM_PARAMS_SMPLX, SMPLX2SMPL, SMPLX_MODEL_DIR, SMPL_MODEL_DIR
 from .smpl_family.renderer_pyrd import Renderer
-
+from .smpl_family.smpl_wrapper import smplx_44_joints
 import re 
 
 log = get_pylogger(__name__)
@@ -317,6 +317,12 @@ class DatasetTrain(Dataset):
         joints3d = out.joints[0]  
         translation = torch.from_numpy(item['translation_visual']).float().squeeze()
         kpts2d =  project(joints3d, translation, K)
+        joints44_cam = smplx_44_joints(
+            smplx_layer=self.smplx,     # your extended SMPLX instance
+            out=out,                    # SMPLOutput from your forward
+            t_cam=t,                    # add this if you want camera space
+            smplx_model_dir=SMPLX_MODEL_DIR
+        )  # -> [44,3]
         import ipdb; ipdb.set_trace()
         
         img_patch_rgba = None
