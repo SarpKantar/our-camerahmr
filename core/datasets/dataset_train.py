@@ -357,7 +357,7 @@ class DatasetTrain(Dataset):
         item['keypoints_2d'] = kpts2d
         item['orig_keypoints_2d'] = kpts2d.copy()
         
-        #debug image
+        #debug imag
         if DEBUG:
             self._render_mesh_on_full_image(item, tag='train')
         return item
