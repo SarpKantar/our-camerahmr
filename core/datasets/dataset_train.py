@@ -329,7 +329,6 @@ class DatasetTrain(Dataset):
         @torch.no_grad()
         def smplx_get_44_joints(
             out,
-            smplx2smpl_path,                   # 24x10475 regressor npy (SMPL-24 from SMPL-X verts)
             t_cam=None,                        # optional [B,3] camera-space shift to add
             pose2rot=True
         ):
@@ -341,10 +340,11 @@ class DatasetTrain(Dataset):
             B, V, _ = verts.shape
             dev, dty = verts.device, verts.dtype
 
-            # --- body 24 via SMPL regressor (24 x 10475) ---
-            J_body = torch.tensor(np.load(smplx2smpl_path), dtype=torch.float32, device=dev)  # [24,V]
-            assert J_body.shape == (24, V), f"smplx2smpl regressor must be [24,{V}], got {J_body.shape}"
-            body24 = v2j(J_body, verts)  # [B,24,3]
+             # --- Body 24 directly from SMPL-X joints using your mapping ---
+            idx = torch.as_tensor(SMPLX2SMPL, dtype=torch.long, device=dev)   # length 24
+            if out.joints.shape[1] < int(idx.max()) + 1:
+                raise ValueError(f"out.joints has {out.joints.shape[1]} joints, but SMPLX2SMPL needs {int(idx.max())+1}.")
+            body24 = out.joints[:, idx, :]   # [B,24,3]
 
             # --- hand 21+21 from vertices using your VertexJointSelector ---
             vjs = VertexJointSelector(vertex_ids=smplx_ids, use_hands=True, use_feet_keypoints=True)
@@ -370,7 +370,6 @@ class DatasetTrain(Dataset):
         
         joints44_cam = smplx_get_44_joints(
             out=out,
-            smplx2smpl_path='/lustre/home/mkocabas/projects/our-camerahmr/core/datasets/smpl_family/smplx2smpl_joints.npy',
             t_cam=torch.from_numpy(item['translation_visual'][:3]).float().view(1, 3).to('cpu') ,       # omit if you don't want the extra shift
             pose2rot=True      # True if go/body are axis-angle
         )  # [1,44,3]
