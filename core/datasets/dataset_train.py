@@ -20,6 +20,7 @@ import re
 from smplx.lbs import vertices2joints as v2j
 from .smpl_family.vertex_ids import VertexJointSelector, smplx_ids, split2face_feet_hand_parts
 
+import pickle
 
 log = get_pylogger(__name__)
 
