@@ -341,7 +341,7 @@ class DatasetTrain(Dataset):
             dtype  = verts.dtype
 
             # --- body 24 from SMPL regressor on SMPL-X verts ---
-            J_body = torch.tensor(np.load(smplx2smpl_path), dtype=torch.float32, device=device)  # [24, V]
+            J_body = torch.tensor(np.load(smplx2smpl_path), dtype=torch.float32, device=device)[:24]  # [24, V]
             assert J_body.shape == (24, V), f"Expected {24}x{V}, got {J_body.shape}"
             body24 = v2j(J_body, verts)  # [B,24,3]
 
