@@ -20,7 +20,7 @@ import re
 from smplx.lbs import vertices2joints as v2j
 from .smpl_family.vertex_ids import VertexJointSelector, smplx_ids, split2face_feet_hand_parts
 
-import pickle
+import pickle, warnings
 
 log = get_pylogger(__name__)
 
@@ -327,63 +327,56 @@ class DatasetTrain(Dataset):
         OPENPOSE_MCP = [2, 6, 10, 14, 18]
         OPENPOSE_TIP = [4, 8, 12, 16, 20]
 
-        @torch.no_grad()
         def _load_smplx2smpl(mapping_obj, V, device):
             """
-            Accepts either:
-            - list/np.ndarray of 24 indices (into SMPL-X joint order)  -> returns ('indices', LongTensor[24])
-            - 2D regressor (24 x V)                                    -> returns ('regressor', FloatTensor[24,V])
-            - a file path (.pkl/.npy/.npz) containing either of the above
+            Accepts indices (24,), regressor (24,V), or a file path to either.
+            If it looks like a 72x72 pose map (flattened len==5184), we skip it (not for joints).
             """
-            # already materialized?
-            if isinstance(mapping_obj, (list, tuple, np.ndarray)):
-                arr = np.asarray(mapping_obj)
-            elif isinstance(mapping_obj, torch.Tensor):
-                arr = mapping_obj.detach().cpu().numpy()
+            # materialize to numpy
+            if isinstance(mapping_obj, (list, tuple, np.ndarray, torch.Tensor)):
+                arr = np.asarray(mapping_obj if not isinstance(mapping_obj, torch.Tensor)
+                                else mapping_obj.detach().cpu().numpy())
             elif isinstance(mapping_obj, str):
                 if mapping_obj.endswith(('.npy', '.npz')):
                     arr = np.load(mapping_obj, allow_pickle=True)
                     if isinstance(arr, np.lib.npyio.NpzFile):
-                        # try common keys
-                        for k in ['indices', 'SMPLX2SMPL', 'smplx2smpl', 'body_idx', 'mapping', 'arr_0']:
-                            if k in arr:
-                                arr = arr[k]
-                                break
-                    # if it's npy, arr is fine already
+                        # try common keys, else default to first array
+                        for k in ['indices', 'SMPLX2SMPL', 'smplx2smpl', 'mapping', 'arr_0']:
+                            if k in arr: arr = arr[k]; break
                 else:
-                    # .pkl (could be list, np.array, or dict)
                     with open(mapping_obj, 'rb') as f:
                         obj = pickle.load(f)
-                    if isinstance(obj, dict):
-                        for k in ['indices', 'SMPLX2SMPL', 'smplx2smpl', 'body_idx', 'mapping', 'J_regressor', 'regressor']:
-                            if k in obj:
-                                arr = obj[k]
-                                break
-                        else:
-                            arr = obj  # hope it's directly the thing
-                    else:
-                        arr = obj
+                    arr = obj.get('indices', obj.get('SMPLX2SMPL', obj.get('smplx2smpl', obj)))
                 arr = np.asarray(arr)
             else:
                 raise ValueError(f"Unsupported SMPLX2SMPL type: {type(mapping_obj)}")
 
-            # Decide mode
-            if arr.ndim == 1 and arr.size == 24 and np.issubdtype(arr.dtype, np.integer):
-                idx = torch.as_tensor(arr, dtype=torch.long, device=device)
-                return 'indices', idx
-            if arr.ndim == 2 and arr.shape[0] == 24:
-                # regressor rows correspond to 24 joints, columns must match vertex count
-                if arr.shape[1] != V:
-                    raise ValueError(f"SMPLX2SMPL regressor has wrong V: {arr.shape[1]} vs verts {V}")
-                J = torch.tensor(arr, dtype=torch.float32, device=device)  # [24,V]
-                return 'regressor', J
+            # Handle accidental pose map (72x72) files
+            if arr.ndim == 1 and int(np.sqrt(arr.size))**2 == arr.size:
+                side = int(np.sqrt(arr.size))
+                if side == 72:
+                    warnings.warn("SMPLX2SMPL looks like a 72x72 pose map; ignoring for joints.")
+                    return 'skip', None
 
-            raise ValueError(f"Unrecognized SMPLX2SMPL format with shape {arr.shape}")
+            # indices
+            if arr.ndim == 1 and arr.size == 24 and np.issubdtype(arr.dtype, np.integer):
+                return 'indices', torch.as_tensor(arr, dtype=torch.long, device=device)
+
+            # regressor rows=24, cols=V
+            if arr.ndim == 2 and arr.shape[0] == 24:
+                if arr.shape[1] != V:
+                    raise ValueError(f"Regressor V mismatch: file {arr.shape[1]} vs verts {V}")
+                return 'regressor', torch.tensor(arr, dtype=torch.float32, device=device)
+
+            # last resort: unrecognized → skip
+            warnings.warn(f"Unrecognized SMPLX2SMPL format {arr.shape}; will use out.joints[:,:24].")
+            return 'skip', None
 
         @torch.no_grad()
         def smplx_get_44_joints(
-            out,
-            smplx2smpl,              # can be path or indices or regressor
+            smplx_layer,
+            global_orient, body_pose, betas, transl,
+            smplx2smpl=None,           # can be path/indices/regressor; or None
             t_cam=None,
             pose2rot=True
         ):
@@ -391,26 +384,37 @@ class DatasetTrain(Dataset):
             Returns [B,44,3] = [24 body] + [10 left hand] + [10 right hand].
             No MANO npys required.
             """
-            
-            verts = out.vertices                       # [B,V,3] (V=10475 for SMPL-X)
+            out = smplx_layer(
+                global_orient=global_orient, body_pose=body_pose,
+                betas=betas, transl=transl, pose2rot=pose2rot
+            )
+            verts = out.vertices
             B, V, _ = verts.shape
             dev, dty = verts.device, verts.dtype
 
-            # ---- Body 24 via mapping or regressor ----
-            mode, mapper = _load_smplx2smpl(smplx2smpl, V, dev)
+            # ---- Body 24 ----
+            if smplx2smpl is None:
+                mode = 'skip'; mapper = None
+            else:
+                mode, mapper = _load_smplx2smpl(smplx2smpl, V, dev)
+
             if mode == 'indices':
-                # out.joints must have enough joints to index
                 if out.joints.shape[1] <= int(mapper.max()):
                     raise ValueError(f"out.joints has {out.joints.shape[1]} joints; need > {int(mapper.max())}")
-                body24 = out.joints[:, mapper, :]      # [B,24,3]
-            else:  # 'regressor'
-                body24 = v2j(mapper, verts)            # [B,24,3]
+                body24 = out.joints[:, mapper, :]                      # [B,24,3]
+            elif mode == 'regressor':
+                body24 = v2j(mapper, verts)                            # [B,24,3]
+            else:
+                # Fallback: take first 24 SMPL-X joints (works well for body)
+                if out.joints.shape[1] < 24:
+                    raise ValueError(f"Model output has {out.joints.shape[1]} joints; need >=24.")
+                warnings.warn("Using out.joints[:,:24] for body24 (no valid SMPLX2SMPL).")
+                body24 = out.joints[:, :24, :]
 
-            # ---- Hands from mesh using your VertexJointSelector (OpenPose-style 21+21) ----
+            # ---- Hands: synthesize 21+21 from mesh, keep MCP+TIP (10/hand) ----
             vjs = VertexJointSelector(vertex_ids=smplx_ids, use_hands=True, use_feet_keypoints=True)
             ffh = vjs(verts)  # [B, N_ffh, 3]
-            face_j, feet_j, hand_j = split2face_feet_hand_parts(ffh)  # hand_j: [B,42,3] = L21 | R21
-
+            _, _, hand_j = split2face_feet_hand_parts(ffh)  # [B,42,3] = L21 | R21
             left21  = hand_j[:, :21, :]
             right21 = hand_j[:, 21:42, :]
 
@@ -422,11 +426,9 @@ class DatasetTrain(Dataset):
 
             joints44 = torch.cat([body24, l10, r10], dim=1)  # [B,44,3]
 
-            # Optional camera-space shift
             if t_cam is not None:
-                t_cam = torch.as_tensor(t_cam, dtype=dty, device=dev)  # [B,3] or [1,3]
-                if t_cam.ndim == 2:
-                    t_cam = t_cam[:, None, :]                          # -> [B,1,3]
+                t_cam = torch.as_tensor(t_cam, dtype=dty, device=dev)
+                if t_cam.ndim == 2: t_cam = t_cam[:, None, :]
                 joints44 = joints44 + t_cam
 
             return joints44
