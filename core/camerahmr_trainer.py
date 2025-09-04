@@ -311,34 +311,34 @@ class CameraHMR(pl.LightningModule):
 
             return np.round(pts).astype(int)
 
-        def save_keypoints_overlay(img_chw, kps_2d, out_path, radius=2, color=(0,255,0),
-                                thickness=-1, draw_idx=False, scale_from=None):
+        def save_keypoints_overlay(img_chw, kps_2d, out_path,
+                               radius=2, color_rgb=(0,255,0),
+                               thickness=-1, scale_from=None):
             """
-            Draws 2D keypoints on a normalized CHW image and saves with OpenCV.
-            - img_chw: [3,H,W] tensor (normalized)
-            - kps_2d:  [N,2] (or [N,3]) tensor on any device
-            - scale_from: optional (W0,H0) if keypoints are in a different pixel space
+            Saves an **RGB** PNG/JPG with keypoints drawn.
+            - img_chw: [3,H,W] normalized tensor
+            - kps_2d:  [N,2] (or [N,3]) tensor/array
+            - color_rgb: draw color in RGB; we internally flip to BGR for OpenCV drawing,
+                        but keep the image in RGB on disk.
             """
-            rgb = _denorm_to_rgb_uint8(img_chw)           # HxWx3 RGB
+            rgb = _denorm_to_rgb_uint8(img_chw)           
             h, w = rgb.shape[:2]
             pts = _kps_to_pixels(kps_2d, w, h, scale_from=scale_from)
 
-            bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-            for i, (x, y) in enumerate(pts):
+            canvas = rgb.copy()                              
+            color_bgr = (int(color_rgb[2]), int(color_rgb[1]), int(color_rgb[0]))
+            for (x, y) in pts:
                 if 0 <= x < w and 0 <= y < h:
-                    cv2.circle(bgr, (int(x), int(y)), radius, color, thickness, lineType=cv2.LINE_AA)
-                    if draw_idx:
-                        cv2.putText(bgr, str(i), (int(x)+4, int(y)-4),
-                                    cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1, cv2.LINE_AA)
+                    cv2.circle(canvas, (int(x), int(y)), radius, color_bgr, thickness, lineType=cv2.LINE_AA)
 
             os.makedirs(os.path.dirname(out_path), exist_ok=True)
-            cv2.imwrite(out_path, bgr)
+            cv2.imwrite(out_path, canvas)   
             
         i = 0
         img_chw = batch['img'][i]                        # [3,256,256], normalized
         kps2d   = batch['keypoints_2d_gt_calculated'][i] # [44,2], on cuda half
         import ipdb; ipdb.set_trace()
-        save_keypoints_overlay(img_chw, kps2d, "/home/mkocabas/projects/our-camerahmr/camhmr_output/camhmr_output/bedlam_prep_debug_images_generated_compare/kpts.png")
+        save_keypoints_overlay(img_chw, kps2d, "/lustre/home/mkocabas/projects/our-camerahmr/camhmr_output/camhmr_output/bedlam_prep_debug_images_generated_compare/kpts.png")
 
         img_size = batch['img_size'].rot90().T.unsqueeze(1)
 
