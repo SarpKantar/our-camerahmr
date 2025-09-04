@@ -327,7 +327,7 @@ class DatasetTrain(Dataset):
         OPENPOSE_TIP = [4, 8, 12, 16, 20]
 
         @torch.no_grad()
-        def smplx_get_44_joints_no_mano(
+        def smplx_get_44_joints(
             out,
             smplx2smpl_path,                   # 24x10475 regressor npy (SMPL-24 from SMPL-X verts)
             t_cam=None,                        # optional [B,3] camera-space shift to add
