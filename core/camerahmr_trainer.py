@@ -322,11 +322,11 @@ class CameraHMR(pl.LightningModule):
             h, w = rgb.shape[:2]
             pts = kps_to_pixels(kps_2d, w, h, scale_from=scale_from)
             
-            rgb = cv2.cvtColor(rgb)
+            bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
             for i, (x, y) in enumerate(pts):
                 if 0 <= x < w and 0 <= y < h:
-                    cv2.circle(rgb, (int(x), int(y)), radius, color, thickness, lineType=cv2.LINE_AA)
-        
+                    cv2.circle(bgr, (int(x), int(y)), radius, color, thickness, lineType=cv2.LINE_AA)
+            rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
             os.makedirs(os.path.dirname(out_path), exist_ok=True)
             cv2.imwrite(out_path, rgb)
             
