@@ -333,13 +333,12 @@ class CameraHMR(pl.LightningModule):
             os.makedirs(os.path.dirname(out_path), exist_ok=True)
             cv2.imwrite(out_path, rgb)
             
-        i = 0
-        kps2d = batch['keypoints_2d_gt_calculated'][i] # [44,2]
-        img_chw = batch['img'][i]
+        for i in range(20):
+            kps2d = batch['keypoints_2d_gt_calculated'][i] # [44,2]
+            img_chw = batch['img'][i]
+            save_keypoints_overlay(img_chw, kps2d, f"/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images_generated_compare/kpts_bedlam_trans{i}.png")
         
         import ipdb; ipdb.set_trace()
-        save_keypoints_overlay(img_chw, kps2d, "/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images_generated_compare/kpts_bedlam_trans.png")
-
         img_size = batch['img_size'].rot90().T.unsqueeze(1)
 
         loss_keypoints_3d = self.keypoint_3d_loss(pred_keypoints_3d, gt_keypoints_3d, pelvis_id=25+14)
