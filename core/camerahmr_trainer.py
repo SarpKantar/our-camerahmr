@@ -204,8 +204,7 @@ class CameraHMR(pl.LightningModule):
             gt_joints2d = perspective_projection(
                 batch['keypoints_3d'][...,:3],
                 rotation=torch.eye(3, device=device).unsqueeze(0).expand(batch_size, -1, -1),
-                #translation=batch['cam_ext'][:,:3,3],
-                translation=batch['trans_2dkps'],
+                translation=batch['cam_ext'][:,:3,3],
                 cam_intrinsics=batch['cam_int'],
             )
             batch['keypoints_2d_orig_calculated'] = gt_joints2d
@@ -339,7 +338,7 @@ class CameraHMR(pl.LightningModule):
         img_chw = batch['img'][i]
         
         import ipdb; ipdb.set_trace()
-        save_keypoints_overlay(img_chw, kps2d, "/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images_generated_compare/kpts_bedlam.png")
+        save_keypoints_overlay(img_chw, kps2d, "/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images_generated_compare/kpts_bedlam_trans.png")
 
         img_size = batch['img_size'].rot90().T.unsqueeze(1)
 
