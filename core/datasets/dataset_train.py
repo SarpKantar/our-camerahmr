@@ -114,6 +114,7 @@ class DatasetTrain(Dataset):
 
         item['pose'] = self.body_pose[index]
         item['betas'] = self.betas[index]
+        import ipdb; ipdb.set_trace()
         smpl_params = {'global_orient': self.body_pose[index][:3].astype(np.float32),
                     'body_pose': self.body_pose[index][3:72].astype(np.float32),
                     'betas': self.betas[index].astype(np.float32),
