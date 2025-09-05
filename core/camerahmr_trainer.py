@@ -304,6 +304,7 @@ class CameraHMR(pl.LightningModule):
             - kps_2d:  [N,2] (or [N,3]) tensor on any device
             - scale_from: optional (W0,H0) if keypoints are in a different pixel space
             """
+            import cv2
             rgb = denorm_to_rgb_uint8(img_chw)           # HxWx3 RGB
             h, w = rgb.shape[:2]
             pts = kps_to_pixels(kps_2d, w, h, scale_from=scale_from)
@@ -315,9 +316,9 @@ class CameraHMR(pl.LightningModule):
             rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
             os.makedirs(os.path.dirname(out_path), exist_ok=True)
             cv2.imwrite(out_path, rgb)
-            
+       
         import ipdb; ipdb.set_trace()
-
+        
         img_size = batch['img_size'].rot90().T.unsqueeze(1)
 
         loss_keypoints_3d = self.keypoint_3d_loss(pred_keypoints_3d, gt_keypoints_3d, pelvis_id=25+14)
