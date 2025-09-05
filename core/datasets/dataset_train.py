@@ -148,7 +148,6 @@ class DatasetTrain(Dataset):
         img_patch = img_patch_rgba[:3,:,:]
         item['cam_int'] = np.array(self.cam_int[index]).astype(np.float32)
         item['cam_ext'] = np.array(self.cam_ext[index]).astype(np.float32)
-        item['trans_2dkps'] = item['translation']
         item['img_disp'] = img_patch_cv
         item['img'] = img_patch
         item['keypoints_2d'] = keypoints_2d.astype(np.float32)
