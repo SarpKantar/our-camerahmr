@@ -639,8 +639,8 @@ def get_example(img_path: str|np.ndarray, center_x: float, center_y: float,
     if isinstance(img_path, str):
         # 1. load image
         cvimg = cv2.imread(img_path, cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
-        #if dataset is not None and ('closeup' in dataset or 'portrait' in dataset):
-        #    cvimg = cv2.rotate(cvimg, cv2.ROTATE_90_CLOCKWISE)
+        if dataset is not None and ('closeup' in dataset or 'portrait' in dataset):
+            cvimg = cv2.rotate(cvimg, cv2.ROTATE_90_CLOCKWISE)
         if not isinstance(cvimg, np.ndarray):
             raise IOError("Fail to read %s" % img_path)
     elif isinstance(img_path, np.ndarray):
