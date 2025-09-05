@@ -34,16 +34,11 @@ class DatasetTrain(Dataset):
 
         self.img_dir = DATASET_FOLDERS[dataset] 
         self.data = np.load(DATASET_FILES[is_train][dataset], allow_pickle=True)
-        self.imgname = self.data['imgnames']
-        self.scale = self.data['scales']
-        self.center = self.data['centers']
+        self.imgname = self.data['imgname']
+        self.scale = self.data['scale']
+        self.center = self.data['center']
         if 'pose_cam' in self.data:
-            #self.body_pose = self.data['pose_cam'][:, :NUM_PARAMS_SMPL*3].astype(np.float) #Change 24 
-            x = self.data['poses_cam'][:, :66]  
-            pad = [(0, 0)] * x.ndim
-            pad[-1] = (0, 6)  
-            x72 = np.pad(x, pad, mode='constant', constant_values=0) 
-            self.body_pose = x72[:, :NUM_PARAMS_SMPL*3].astype(np.float)
+            self.body_pose = self.data['pose_cam'][:, :NUM_PARAMS_SMPL*3].astype(np.float) #Change 24 
         elif 'pose' in self.data:
             self.body_pose = self.data['pose'][:, :NUM_PARAMS_SMPL*3].astype(np.float) #Change 24 
         else:
@@ -51,7 +46,7 @@ class DatasetTrain(Dataset):
 
         if self.body_pose.shape[1] == NUM_PARAMS_SMPL:
             self.body_pose = self.body_pose.reshape(-1,NUM_PARAMS_SMPL*3)      
-        self.betas = self.data['betas'].astype(np.float)[:,:NUM_BETAS] 
+        self.betas = self.data['shape'].astype(np.float)[:,:NUM_BETAS] 
         self.cam_int = self.data['cam_int']
         self.keypoints = self.data['gtkps'][:,:NUM_JOINTS]
         self.length = self.scale.shape[0]
