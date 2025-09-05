@@ -259,6 +259,8 @@ class CameraHMR(pl.LightningModule):
         # Get annotations
         gt_keypoints_3d = batch['keypoints_3d']
         gt_smpl_params = batch['smpl_params']
+        
+        import ipdb; ipdb.set_trace()
 
         img_size = batch['img_size'].rot90().T.unsqueeze(1)
 
