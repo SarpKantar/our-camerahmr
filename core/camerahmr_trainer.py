@@ -203,7 +203,8 @@ class CameraHMR(pl.LightningModule):
         if train:
             gt_joints2d = perspective_projection(
                 batch['keypoints_3d'][...,:3],
-                rotation=batch['cam_ext'][:,:3,:3],
+                rotation = torch.eye(3, device=device).unsqueeze(0).expand(batch_size, -1, -1),
+                #rotation=batch['cam_ext'][:,:3,:3],
                 translation=batch['trans_kps'],
                 cam_intrinsics=batch['cam_int'],
             )
@@ -310,7 +311,6 @@ class CameraHMR(pl.LightningModule):
             os.makedirs(os.path.dirname(out_path), exist_ok=True)
             cv2.imwrite(out_path, bgr)
 
-                    
         for i in range(20):
             kps2d = batch['keypoints_2d_gt_calculated'][i] # [44,2]
             img_chw = batch['img'][i]
