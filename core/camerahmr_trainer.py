@@ -286,19 +286,6 @@ class CameraHMR(pl.LightningModule):
             return images * torch.tensor(IMAGE_STD, device=images.device).view(1,3,1,1) + \
                 torch.tensor(IMAGE_MEAN, device=images.device).view(1,3,1,1)
 
-        def kps_to_pixels(kps, w, h, scale_from=None):
-            pts = torch.as_tensor(kps).detach().float().cpu().numpy()
-            if pts.ndim != 2 or pts.shape[1] not in (2,3): raise ValueError(f"{pts.shape=}")
-            if pts.shape[1] == 3:
-                z = np.maximum(pts[:,2:3], 1e-8)
-                pts = pts[:,:2] / z
-            if scale_from is not None:
-                sx, sy = w/float(scale_from[0]), h/float(scale_from[1])
-                pts = pts * np.array([sx, sy])[None,:]
-            elif np.all(pts >= 0) and np.max(pts) <= 1.1:
-                pts = pts * np.array([w, h])[None,:]
-            return np.round(pts).astype(int)
-
         def save_keypoints_overlay(img_chw, kps_2d, out_path,
                                                 radius=2, color_rgb=(0,255,0),
                                                 thickness=-1, scale_from=None):
@@ -312,7 +299,7 @@ class CameraHMR(pl.LightningModule):
             rgb = (img * 255.0).round().byte().permute(1,2,0).cpu().numpy() # HWC RGB uint8
 
             h, w = rgb.shape[:2]
-            pts = kps_to_pixels(kps_2d, w, h, scale_from=scale_from)
+            pts = kps_2d
 
             canvas = rgb.copy() 
             col = tuple(int(c) for c in color_rgb)
