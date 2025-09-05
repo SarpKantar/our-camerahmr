@@ -294,23 +294,21 @@ class CameraHMR(pl.LightningModule):
             - kps_2d : [N,2] or [N,3]
             Saves an **RGB** image; no cvtColor used.
             """
-            # denorm with your helper
-            img = denormalize_images(img_chw.unsqueeze(0))[0].clamp(0,1)    # [3,H,W]
-            rgb = (img * 255.0).round().byte().permute(1,2,0).cpu().numpy() # HWC RGB uint8
+            img = denormalize_images(img_chw.unsqueeze(0))[0].clamp(0,1)       
+            rgb = (img * 255.0).round().byte().permute(1,2,0).cpu().numpy()     
 
-            h, w = rgb.shape[:2]
+            bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+
+            h, w = bgr.shape[:2]
             pts = kps_2d
 
-            canvas = rgb.copy() 
-            col = tuple(int(c) for c in color_rgb)
-            for (x,y) in pts:
+            color_bgr = (int(color_rgb[2]), int(color_rgb[1]), int(color_rgb[0]))
+            for (x, y) in pts:
                 if 0 <= x < w and 0 <= y < h:
-                    cv2.circle(canvas, (int(x), int(y)), radius, col, thickness, lineType=cv2.LINE_AA)
+                    cv2.circle(bgr, (int(x), int(y)), radius, color_bgr, thickness, lineType=cv2.LINE_AA)
 
             os.makedirs(os.path.dirname(out_path), exist_ok=True)
-            ok = cv2.imwrite(out_path, canvas)  # writes RGB bytes as-is
-            if not ok:
-                raise IOError(f"cv2.imwrite failed for: {out_path}")
+            cv2.imwrite(out_path, bgr)
 
                     
         for i in range(20):
