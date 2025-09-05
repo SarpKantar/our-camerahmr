@@ -207,8 +207,11 @@ class CameraHMR(pl.LightningModule):
                 translation=batch['cam_ext'][:,:3,3],
                 cam_intrinsics=batch['cam_int'],
             )
-            batch['keypoints_2d_gt_calculated'] = gt_joints2d
+            import ipdb; ipdb.set_trace()
             batch['keypoints_2d_orig_calculated'] = gt_joints2d
+            translation = batch['_trans']
+            kps2d[:, :, :2] = trans_points2d_parallel(gt_joints2d[:, :, :2].unsqueeze(0), translation.unsqueeze(0))
+            batch['keypoints_2d_gt_calculated'] = kps2d
             # TODO: compute keypoints_2d
             # TODO: orig_keypoints_2d
             
@@ -333,13 +336,10 @@ class CameraHMR(pl.LightningModule):
             
         i = 0
         kps2d = batch['keypoints_2d_gt_calculated'][i] # [44,2]
-        import ipdb; ipdb.set_trace()
-        translation = batch['_trans'][i]
-
-        kps2d[:, :2] = trans_points2d_parallel(kps2d[:, :2].unsqueeze(0), translation.unsqueeze(0))
+        img_chw = batch['img'][i]
         
         import ipdb; ipdb.set_trace()
-        save_keypoints_overlay(img_chw, kps2d, "/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images_generated_compare/kpts.png")
+        save_keypoints_overlay(img_chw, kps2d, "/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images_generated_compare/kpts_bedlam.png")
 
         img_size = batch['img_size'].rot90().T.unsqueeze(1)
 
