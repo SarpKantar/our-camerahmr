@@ -166,6 +166,7 @@ class CameraHMR(pl.LightningModule):
             batch['gt_vertices'] = smpl_output_gt.vertices
             ones = torch.ones((batch_size, NUM_JOINTS, 1),device=self.device)
             batch['keypoints_3d'] = torch.cat((smpl_output_gt.joints[:,:NUM_JOINTS], ones), dim=-1)
+            import ipdb; ipdb.set_trace()
 
         pred_keypoints_3d = smpl_output.joints
         pred_vertices = smpl_output.vertices
