@@ -332,8 +332,8 @@ class CameraHMR(pl.LightningModule):
             cv2.imwrite(out_path, rgb)
             
         i = 0
-       c         # [3,256,256]
         kps2d = batch['keypoints_2d_gt_calculated'][i] # [44,2]
+        import ipdb; ipdb.set_trace()
         translation = batch['_trans'][i]
 
         kps2d[:, :2] = trans_points2d_parallel(kps2d[:, :2].unsqueeze(0), translation.unsqueeze(0))
