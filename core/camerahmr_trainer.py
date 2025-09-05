@@ -207,11 +207,10 @@ class CameraHMR(pl.LightningModule):
                 translation=batch['cam_ext'][:,:3,3],
                 cam_intrinsics=batch['cam_int'],
             )
-            import ipdb; ipdb.set_trace()
             batch['keypoints_2d_orig_calculated'] = gt_joints2d
             translation = batch['_trans']
-            kps2d[:, :, :2] = trans_points2d_parallel(gt_joints2d[:, :, :2].unsqueeze(0), translation.unsqueeze(0))
-            batch['keypoints_2d_gt_calculated'] = kps2d
+            gt_joints2d[:, :, :2] = trans_points2d_parallel(gt_joints2d[:, :, :2], translation)
+            batch['keypoints_2d_gt_calculated'] = gt_joints2d
             # TODO: compute keypoints_2d
             # TODO: orig_keypoints_2d
             
