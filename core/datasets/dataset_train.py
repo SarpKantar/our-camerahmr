@@ -125,7 +125,7 @@ class DatasetTrain(Dataset):
         item['translation_visual'] = self.cam_ext[index][:, 3]
         if 'trans_cam' in self.data.files:
             #c_trans, trans_cam, smplx parameter
-            item['translation'] = self.trans_cam[index] + self.cam_ext[index][:, 3]
+            item['translation'] = self.trans_cam[index] + self.cam_ext[index][:, 3, :3]
         
         img_patch_rgba = None
         img_patch_cv = None
