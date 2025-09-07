@@ -651,10 +651,11 @@ def get_example(img_path: str|np.ndarray, center_x: float, center_y: float,
     img_height, img_width, img_channels = cvimg.shape
     img_size = np.array([img_height, img_width])
 
-    if do_augment:
-        scale, rot, do_flip, do_extreme_crop, extreme_crop_lvl, color_scale, tx, ty = do_augmentation(augm_config)
-    else:
-        scale, rot, do_flip, do_extreme_crop, extreme_crop_lvl, color_scale, tx, ty = 1.0, 0, False, False, 0, [1.0, 1.0, 1.0], 0., 0.
+    #if do_augment:
+    #    scale, rot, do_flip, do_extreme_crop, extreme_crop_lvl, color_scale, tx, ty = do_augmentation(augm_config)
+    #else:
+    #    scale, rot, do_flip, do_extreme_crop, extreme_crop_lvl, color_scale, tx, ty = 1.0, 0, False, False, 0, [1.0, 1.0, 1.0], 0., 0.
+    scale, rot, do_flip, do_extreme_crop, extreme_crop_lvl, color_scale, tx, ty = 1.0, 0, False, False, 0, [1.0, 1.0, 1.0], 0., 0.
 
     if width < 1 or height < 1:
         #Todo proper exit
@@ -682,30 +683,30 @@ def get_example(img_path: str|np.ndarray, center_x: float, center_y: float,
         if downsampling_factor > 1.1:
             cvimg  = gaussian(cvimg, sigma=(downsampling_factor-1)/2, channel_axis=2, preserve_range=True, truncate=3.0)
 
-    if do_augment and augm_config.USE_ALB:
-        import albumentations as A
-        aug_comp = [A.Downscale(0.5, 0.9, interpolation=0, p=0.1),
-                    A.ImageCompression(20, 100, p=0.1),
-                    A.RandomRain(blur_value=4, p=0.1),
-                    A.MotionBlur(blur_limit=(3, 15),  p=0.2),
-                    A.Blur(blur_limit=(3, 10), p=0.1),
-                    A.RandomSnow(brightness_coeff=1.5,
-                    snow_point_lower=0.2, snow_point_upper=0.4)]
-        aug_mod = [A.CLAHE((1, 11), (10, 10), p=0.2), A.ToGray(p=0.2),
-                   A.RandomBrightnessContrast(p=0.2),
-                   A.MultiplicativeNoise(multiplier=[0.5, 1.5],
-                   elementwise=True, per_channel=True, p=0.2),
-                   A.HueSaturationValue(hue_shift_limit=20,
-                   sat_shift_limit=30, val_shift_limit=20,
-                   always_apply=False, p=0.2),
-                   A.Posterize(p=0.1),
-                   A.RandomGamma(gamma_limit=(80, 200), p=0.1),
-                   A.Equalize(mode='cv', p=0.1)]
-        albumentation_aug = A.Compose([A.OneOf(aug_comp,
-                                       p=augm_config.ALB_PROB),
-                                       A.OneOf(aug_mod,
-                                       p=augm_config.ALB_PROB)])          
-        cvimg = albumentation_aug(image=cvimg)['image']
+    # if do_augment and augm_config.USE_ALB:
+    #     import albumentations as A
+    #     aug_comp = [A.Downscale(0.5, 0.9, interpolation=0, p=0.1),
+    #                 A.ImageCompression(20, 100, p=0.1),
+    #                 A.RandomRain(blur_value=4, p=0.1),
+    #                 A.MotionBlur(blur_limit=(3, 15),  p=0.2),
+    #                 A.Blur(blur_limit=(3, 10), p=0.1),
+    #                 A.RandomSnow(brightness_coeff=1.5,
+    #                 snow_point_lower=0.2, snow_point_upper=0.4)]
+    #     aug_mod = [A.CLAHE((1, 11), (10, 10), p=0.2), A.ToGray(p=0.2),
+    #                A.RandomBrightnessContrast(p=0.2),
+    #                A.MultiplicativeNoise(multiplier=[0.5, 1.5],
+    #                elementwise=True, per_channel=True, p=0.2),
+    #                A.HueSaturationValue(hue_shift_limit=20,
+    #                sat_shift_limit=30, val_shift_limit=20,
+    #                always_apply=False, p=0.2),
+    #                A.Posterize(p=0.1),
+    #                A.RandomGamma(gamma_limit=(80, 200), p=0.1),
+    #                A.Equalize(mode='cv', p=0.1)]
+    #     albumentation_aug = A.Compose([A.OneOf(aug_comp,
+    #                                    p=augm_config.ALB_PROB),
+    #                                    A.OneOf(aug_mod,
+    #                                    p=augm_config.ALB_PROB)])          
+    #     cvimg = albumentation_aug(image=cvimg)['image']
         
     img_patch_cv, trans = generate_image_patch_cv2(cvimg,
                                                     center_x, center_y,
