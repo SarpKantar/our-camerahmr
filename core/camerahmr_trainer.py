@@ -162,9 +162,7 @@ class CameraHMR(pl.LightningModule):
         pred_smpl_params['betas'] = pred_smpl_params['betas'].reshape(batch_size, -1)
         smpl_output = self.smpl_layer(**{k: v.float() for k,v in pred_smpl_params.items()}, pose2rot=False)
         if train:
-            params = {k: v.float() for k, v in batch['smpl_params'].items()}
-            params['transl'] = batch['trans_kps']
-            smpl_output_gt = self.smpl(**params)
+            smpl_output_gt = self.smpl(**{k: v.float() for k,v in batch['smpl_params'].items()})
             batch['gt_vertices'] = smpl_output_gt.vertices
             ones = torch.ones((batch_size, NUM_JOINTS, 1),device=self.device)
             batch['keypoints_3d'] = torch.cat((smpl_output_gt.joints[:,:NUM_JOINTS], ones), dim=-1)
@@ -206,8 +204,7 @@ class CameraHMR(pl.LightningModule):
             gt_joints2d = perspective_projection(
                 batch['keypoints_3d'][...,:3],
                 rotation = torch.eye(3, device=device).unsqueeze(0).expand(batch_size, -1, -1),
-                #translation=batch['trans_kps'],
-                translation=batch['cam_ext'][:,:3,3],
+                translation=batch['trans_kps'],
                 cam_intrinsics=batch['cam_int'],
             )
             batch['keypoints_2d_orig_calculated'] = gt_joints2d
