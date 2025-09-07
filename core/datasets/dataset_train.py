@@ -48,7 +48,6 @@ class DatasetTrain(Dataset):
         
         self.keypoints = self.data['gtkps']
         
-        import ipdb; ipdb.set_trace()
         if 'poses_cam' in self.data:
             x = self.data['poses_cam'][:, :66]  
             pad = [(0, 0)] * x.ndim
@@ -149,7 +148,7 @@ class DatasetTrain(Dataset):
         img_patch = img_patch_rgba[:3,:,:]
         item['cam_int'] = np.array(self.cam_int[index]).astype(np.float32)
         item['cam_ext'] = np.array(self.cam_ext[index]).astype(np.float32)
-        item['trans_kps'] = item['translation'] + item['translation_visual'][:3]
+        item['trans_kps'] = item['translation'] 
         item['img_disp'] = img_patch_cv
         item['img'] = img_patch
         item['keypoints_2d'] = keypoints_2d.astype(np.float32)
