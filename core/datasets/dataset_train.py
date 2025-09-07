@@ -311,6 +311,7 @@ class DatasetTrain(Dataset):
         
         #debug imag
         if DEBUG:
+            import ipdb; ipdb.set_trace()
             self._render_mesh_on_full_image(item, tag='train')
         return item
 
