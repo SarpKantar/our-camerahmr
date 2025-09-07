@@ -231,6 +231,7 @@ class DatasetTrain(Dataset):
             """
             # Normalize & prepare
             im1 = _to_hwc_uint8(img_rgb)
+            im1 = cv2.rotate(im1, cv2.ROTATE_90_CLOCKWISE)
             h1, w1 = im1.shape[:2]
 
             # Points per image (handles normalized coords per-image size)
