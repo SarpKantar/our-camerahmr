@@ -661,17 +661,17 @@ def get_example(img_path: str|np.ndarray, center_x: float, center_y: float,
         #Todo proper exit
         breakpoint()
 
-    if do_extreme_crop:
-        if extreme_crop_lvl == 0:
-            center_x1, center_y1, width1, height1 = extreme_cropping(center_x, center_y, width, height, keypoints_2d)
-        elif extreme_crop_lvl == 1:
-            center_x1, center_y1, width1, height1 = extreme_cropping_aggressive(center_x, center_y, width, height, keypoints_2d)
+    # if do_extreme_crop:
+    #     if extreme_crop_lvl == 0:
+    #         center_x1, center_y1, width1, height1 = extreme_cropping(center_x, center_y, width, height, keypoints_2d)
+    #     elif extreme_crop_lvl == 1:
+    #         center_x1, center_y1, width1, height1 = extreme_cropping_aggressive(center_x, center_y, width, height, keypoints_2d)
 
-        THRESH = 4
-        if width1 < THRESH or height1 < THRESH:
-            pass
-        else:
-            center_x, center_y, width, height = center_x1, center_y1, width1, height1
+    #     THRESH = 4
+    #     if width1 < THRESH or height1 < THRESH:
+    #         pass
+    #     else:
+    #         center_x, center_y, width, height = center_x1, center_y1, width1, height1
 
     center_x += width * tx
     center_y += height * ty
