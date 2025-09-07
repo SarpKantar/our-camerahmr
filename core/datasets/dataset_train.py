@@ -210,7 +210,7 @@ class DatasetTrain(Dataset):
             im1 = cv2.rotate(im1, cv2.ROTATE_90_CLOCKWISE)
             h1, w1 = im1.shape[:2]
             pts1 = p2d
-]
+
             canv1 = _draw_points(im1, pts1, color=color, radius=radius, thickness=thickness, alpha=alpha, label=labels[0] if labels else None)
 
             os.makedirs(os.path.dirname(combined_path), exist_ok=True)
