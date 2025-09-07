@@ -240,7 +240,7 @@ class DatasetTrain(Dataset):
             canv1 = _draw_points(im1, pts1, color=color, radius=radius, thickness=thickness, alpha=alpha, label=labels[0] if labels else None)
 
             os.makedirs(os.path.dirname(combined_path), exist_ok=True)
-            cv2.imwrite(combined_path, out)
+            cv2.imwrite(combined_path, canv1)
         
         p2d = project(verts_cam[None], K[None])
         combined = os.path.join(DEBUG_FOLDER, f"2d_side_by_side_{tag}_{os.path.basename(item['imgname'])}")
