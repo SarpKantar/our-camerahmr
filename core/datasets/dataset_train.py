@@ -129,7 +129,7 @@ class DatasetTrain(Dataset):
 
         # 3) SMPL forward
         go = torch.from_numpy(item['smpl_params']['global_orient']).float().view(1, 3)
-        body = torch.from_numpy(item['smpl_params']['body_pose']).float().view(1, (NUM_PARAMS_SMPL-6) * 3)
+        body = torch.from_numpy(item['smpl_params']['body_pose']).float().view(1, NUM_PARAMS_SMPL * 3)
         bet = torch.from_numpy(item['smpl_params']['betas']).float().view(1, -1)
         #c_trans, trans_cam, smplx parameter
         c_trans = torch.from_numpy(item['translation'][:3]).float().view(1, 3)
