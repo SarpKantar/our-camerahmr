@@ -186,6 +186,24 @@ class DatasetTrain(Dataset):
                 img = (img * 255.0 if img.max() <= 1.0 else img).clip(0, 255).astype(np.uint8)
             return img
 
+        def _pts_to_pixels(pts, w, h):
+            try:
+                if isinstance(pts, torch.Tensor):
+                    pts = pts.detach().cpu().numpy()
+            except Exception:
+                pass
+            pts = np.array(pts)
+            pts = np.squeeze(pts)  # [N,2] or [N,3]
+            if pts.ndim != 2 or pts.shape[-1] not in (2, 3):
+                raise ValueError(f"p2d expected [N,2] or [N,3], got shape {pts.shape}")
+            if pts.shape[-1] == 3:
+                z = np.maximum(pts[:, 2:3], 1e-8)
+                pts = pts[:, :2] / z
+            # If appears normalized, scale to pixels
+            if np.all(pts >= 0) and np.all(pts <= 1.1):
+                pts = pts * np.array([w, h])[None, :]
+            return np.round(pts).astype(int)
+
         def _draw_points(img_rgb, pts_pixels, color=(0,255,0), radius=2, thickness=-1, alpha=None, label=None):
             bgr = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2BGR)
             h, w = bgr.shape[:2]
@@ -209,9 +227,9 @@ class DatasetTrain(Dataset):
             im1 = _to_hwc_uint8(img_rgb)
             im1 = cv2.rotate(im1, cv2.ROTATE_90_CLOCKWISE)
             h1, w1 = im1.shape[:2]
-            pts1 = p2d
- 
-            canv1 = _draw_points(im1, pts1[0,:,:2], color=color, radius=radius, thickness=thickness, alpha=alpha, label=labels[0] if labels else None)
+            pts1 = _pts_to_pixels(p2d, w1, h1)
+
+            canv1 = _draw_points(im1, pts1, color=color, radius=radius, thickness=thickness, alpha=alpha, label=labels[0] if labels else None)
 
             os.makedirs(os.path.dirname(combined_path), exist_ok=True)
             cv2.imwrite(combined_path, canv1)
