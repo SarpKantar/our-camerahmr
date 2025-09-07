@@ -231,29 +231,13 @@ class DatasetTrain(Dataset):
             """
             # Normalize & prepare
             im1 = _to_hwc_uint8(img_rgb)
-            im2 = _to_hwc_uint8(img_rgb_30fps)
             h1, w1 = im1.shape[:2]
-            h2, w2 = im2.shape[:2]
 
             # Points per image (handles normalized coords per-image size)
             pts1 = _pts_to_pixels(p2d, w1, h1)
-            pts2 = _pts_to_pixels(p2d, w2, h2)
 
             # Draw overlays (returns BGR)
             canv1 = _draw_points(im1, pts1, color=color, radius=radius, thickness=thickness, alpha=alpha, label=labels[0] if labels else None)
-            canv2 = _draw_points(im2, pts2, color=color, radius=radius, thickness=thickness, alpha=alpha, label=labels[1] if labels else None)
-
-            # Match heights for clean hconcat
-            if h1 != h2:
-                new_w2 = int(w2 * (h1 / h2))
-                canv2 = cv2.resize(canv2, (new_w2, h1), interpolation=cv2.INTER_AREA)
-
-            # Optional separator
-            if sep_px > 0:
-                sep = np.full((canv1.shape[0], sep_px, 3), 32, dtype=np.uint8)
-                out = np.hstack([canv1, sep, canv2])
-            else:
-                out = np.hstack([canv1, canv2])
 
             os.makedirs(os.path.dirname(combined_path), exist_ok=True)
             cv2.imwrite(combined_path, out)
