@@ -48,6 +48,7 @@ class DatasetTrain(Dataset):
         
         self.keypoints = self.data['gtkps']
         
+        import ipdb; ipdb.set_trace()
         if 'poses_cam' in self.data:
             x = self.data['poses_cam'][:, :66]  
             pad = [(0, 0)] * x.ndim
