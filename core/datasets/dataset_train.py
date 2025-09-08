@@ -125,7 +125,6 @@ class DatasetTrain(Dataset):
 
         # 3) SMPL forward
         go = torch.from_numpy(item['smpl_params']['global_orient']).float().view(1, 3)
-        import ipdb;ipdb.set_trace()
         body = torch.from_numpy(item['smpl_params']['body_pose'][:63]).float().view(1, (NUM_PARAMS_SMPL - 3) * 3)
         bet = torch.from_numpy(item['smpl_params']['betas']).float().view(1, -1)
         #c_trans, trans_cam, smplx parameter
@@ -284,7 +283,7 @@ class DatasetTrain(Dataset):
         item['pose'] = self.body_pose[index]
         item['betas'] = self.betas[index]
         smpl_params = {'global_orient': self.body_pose[index][:3].astype(np.float32),
-                    'body_pose': self.body_pose[index][3:72].astype(np.float32),
+                    'body_pose': self.body_pose[index][3:66].astype(np.float32),
                     'betas': self.betas[index].astype(np.float32),
                     }
         item['smpl_params'] = smpl_params
@@ -331,7 +330,6 @@ class DatasetTrain(Dataset):
         #debug imag
         if DEBUG:
             self._render_mesh_on_full_image(item, tag='train')
-            import ipdb;ipdb.set_trace()
         return item
 
     def __len__(self):
