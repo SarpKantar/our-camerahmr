@@ -209,9 +209,9 @@ class CameraHMR(pl.LightningModule):
                 cam_intrinsics=batch['cam_int'],
             )
             batch['keypoints_2d_orig_calculated'] = gt_joints2d
-            translation = batch['_trans']
-            gt_joints2d[:, :, :2] = trans_points2d_parallel(gt_joints2d[:, :, :2], translation)
-            batch['keypoints_2d_gt_calculated'] = gt_joints2d
+            #translation = batch['_trans']
+            #gt_joints2d[:, :, :2] = trans_points2d_parallel(gt_joints2d[:, :, :2], translation)
+            #batch['keypoints_2d_gt_calculated'] = gt_joints2d
             # TODO: compute keypoints_2d
             # TODO: orig_keypoints_2d
             
