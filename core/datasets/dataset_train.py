@@ -77,9 +77,11 @@ class DatasetTrain(Dataset):
 
         augm_config = copy.deepcopy(self.cfg.DATASETS.CONFIG)
         imgname = os.path.join(self.img_dir, self.imgname[index])
-        cv_img = cv2.imread(imgname, cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
-        if cv_img is None:  # couldn't read image
+        if not os.path.exists(imgname):
             return self.__getitem__((index + 1) % self.__len__())
+        else:
+            cv_img = cv2.imread(imgname, cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
+
         cv_img = cv_img[:, :, ::-1]
         aspect_ratio, img_full_resized = resize_image(cv_img, 256)
         img_full_resized = np.transpose(img_full_resized.astype('float32'),
