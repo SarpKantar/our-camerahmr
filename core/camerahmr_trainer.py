@@ -116,6 +116,7 @@ class CameraHMR(pl.LightningModule):
         b = batch['box_size']
         img_h = batch['img_size'][:,0]
         img_w = batch['img_size'][:,1]
+   
         if train:
             cam_intrinsics = batch['cam_int']
             fl_h = cam_intrinsics[:,0,0]
@@ -370,7 +371,10 @@ class CameraHMR(pl.LightningModule):
             pred_trans = output['pred_cam_t']
             loss_trans = self.trans_loss(pred_trans, gt_trans)
             loss += self.cfg.LOSS_WEIGHTS['TRANS_LOSS'] * loss_trans
-
+        
+        if torch.isnan(loss_keypoints_2d_cropped).any():
+            import ipdb; ipdb.set_trace()
+            
         losses = dict(loss=loss.detach(),
                       loss_keypoints_3d=loss_keypoints_3d.detach(),
                       loss_vertices=loss_vertices.detach(),
