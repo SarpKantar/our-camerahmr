@@ -270,8 +270,8 @@ class DatasetTrain(Dataset):
         item['translation_visual'] = self.cam_ext[index][:, 3]
         if 'trans_cam' in self.data.files:
             #c_trans, trans_cam, smplx parameter
-            item['translation'] = self.trans_cam[index] + item['translation_visual'][:3]
-        
+            item['translation'] = self.trans_cam[index] 
+       
         img_patch_rgba = None
         img_patch_cv = None
         img_patch_rgba, \
@@ -305,9 +305,10 @@ class DatasetTrain(Dataset):
         item['_trans'] = trans
         item['imgname'] = imgname
         item['dataset'] = self.dataset
-        
+         
         #debug imag
         if DEBUG:
+            import ipdb;ipdb.set_trace()
             self._render_mesh_on_full_image(item, tag='train')
         return item
 
