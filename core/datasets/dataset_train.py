@@ -307,7 +307,8 @@ class DatasetTrain(Dataset):
                                       keypoints_2d,
                                       FLIP_KEYPOINT_PERMUTATION,
                                       self.IMG_SIZE, self.IMG_SIZE,
-                                      self.MEAN, self.STD, self.is_train, augm_config,
+                                      self.MEAN, self.STD, False, # self.is_train, #TODO: remove this
+                                      augm_config,
                                       is_bgr=True, return_trans=True,
                                       use_skimage_antialias=self.use_skimage_antialias,
                                       border_mode=self.border_mode,

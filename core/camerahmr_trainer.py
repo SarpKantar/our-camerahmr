@@ -164,10 +164,10 @@ class CameraHMR(pl.LightningModule):
         if train:
             #smpl_output_gt = self.smpl(**{k: v.float() for k,v in batch['smpl_params'].items()})
             smpl_output_gt = self.smpl(global_orient=batch['smpl_params']['global_orient'], body_pose=batch['smpl_params']['body_pose'], betas=batch['smpl_params']['betas'], transl=batch['translation'][...,:3])  
-            batch['gt_vertices'] = smpl_output_gt.vertices + batch['translation_visual'][...,:3]
+            batch['gt_vertices'] = smpl_output_gt.vertices 
             ones = torch.ones((batch_size, NUM_JOINTS, 1),device=self.device)
             batch['keypoints_3d'] = torch.cat((smpl_output_gt.joints[:,:NUM_JOINTS], ones), dim=-1)
-
+            
         pred_keypoints_3d = smpl_output.joints
         pred_vertices = smpl_output.vertices
         output = {}
@@ -209,6 +209,7 @@ class CameraHMR(pl.LightningModule):
                 cam_intrinsics=batch['cam_int'],
             )
             batch['keypoints_2d_orig_calculated'] = gt_joints2d
+            import ipdb; ipdb.set_trace()
             translation = batch['_trans']
             gt_joints2d[:, :, :2] = trans_points2d_parallel(gt_joints2d[:, :, :2], translation)
             batch['keypoints_2d_gt_calculated'] = gt_joints2d
