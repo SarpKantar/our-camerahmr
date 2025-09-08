@@ -165,13 +165,7 @@ class DatasetTrain(Dataset):
                 ax.scatter(joints2d[i, 0], joints2d[i, 1], s=0.2)
             plt.axis('off')
             return plt
-        '''
-        p2d = project(verts_cam[None], K[None])
-        plt = visualize_2d(img_rgb, p2d)
-        out_path = os.path.join(DEBUG_FOLDER, f"2d_{tag}_{os.path.basename(item['imgname'])}")
-        plt.savefig(out_path, bbox_inches='tight', pad_inches=0)
-        plt.close()
-        '''
+      
         #opencv saving 
         #40-50 photos
         
@@ -238,7 +232,7 @@ class DatasetTrain(Dataset):
             cv2.imwrite(combined_path, canv1)
         
         p2d = project(verts_cam[None], K[None])
-        combined = os.path.join(DEBUG_FOLDER, f"2d_side_by_side_{tag}_{os.path.basename(item['imgname'])}")
+        combined = os.path.join(DEBUG_FOLDER, f"Translated_{tag}_{os.path.basename(item['imgname'])}")
         visualize_2d_cv_side_by_side(img_rgb, p2d, combined)
 
     def __getitem__(self, index):
@@ -276,7 +270,7 @@ class DatasetTrain(Dataset):
         item['translation_visual'] = self.cam_ext[index][:, 3]
         if 'trans_cam' in self.data.files:
             #c_trans, trans_cam, smplx parameter
-            item['translation'] = self.trans_cam[index]
+            item['translation'] = self.trans_cam[index] + self.cam_ext[index][:, 3]
         
         img_patch_rgba = None
         img_patch_cv = None
