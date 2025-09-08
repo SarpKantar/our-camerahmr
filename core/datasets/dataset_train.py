@@ -50,10 +50,12 @@ class DatasetTrain(Dataset):
         self.keypoints = self.data['gtkps']
         
         if 'poses_cam' in self.data:
-            x = self.data['poses_cam'][:, :66]  
-            pad = [(0, 0)] * x.ndim
-            pad[-1] = (0, 6)  
-            x72 = np.pad(x, pad, mode='constant', constant_values=0) 
+            # x = self.data['poses_cam'][:, :66]  
+            # pad = [(0, 0)] * x.ndim
+            # pad[-1] = (0, 6)  
+            # x72 = np.pad(x, pad, mode='constant', constant_values=0) 
+            # self.body_pose = x72[:, :NUM_PARAMS_SMPL*3].astype(np.float)
+            x72 =self.data['poses_cam'][:, :72]  
             self.body_pose = x72[:, :NUM_PARAMS_SMPL*3].astype(np.float)
         elif 'pose' in self.data:
             self.body_pose = self.data['pose'][:, :NUM_PARAMS_SMPL*3].astype(np.float) 
@@ -311,7 +313,6 @@ class DatasetTrain(Dataset):
         
         #debug imag
         if DEBUG:
-            import ipdb; ipdb.set_trace()
             self._render_mesh_on_full_image(item, tag='train')
         return item
 
