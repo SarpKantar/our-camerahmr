@@ -1,0 +1,12 @@
+{
+    "verboseOutput": true,
+    "exclude": [
+        "camhmr_data",
+        "camhmr_output",
+        "**/.venv",
+        "**/venv",
+        "**/env",
+        "build",
+        "dist"
+    ]
+}

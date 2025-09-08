@@ -163,7 +163,7 @@ class CameraHMR(pl.LightningModule):
         smpl_output = self.smpl_layer(**{k: v.float() for k,v in pred_smpl_params.items()}, pose2rot=False)
         if train:
             #smpl_output_gt = self.smpl(**{k: v.float() for k,v in batch['smpl_params'].items()})
-            smpl_output_gt = self.smpl(global_orient=batch['smpl_params']['global_orient'], body_pose=batch['smpl_params']['body_pose'], betas=batch['smpl_params']['betas'], transl=batch['translation'][...,:3])  
+            smpl_output_gt = self.smpl(global_orient=batch['smpl_params']['global_orient'], body_pose=batch['smpl_params']['body_pose'], betas=batch['smpl_params']['betas'])  
             batch['gt_vertices'] = smpl_output_gt.vertices 
             ones = torch.ones((batch_size, NUM_JOINTS, 1),device=self.device)
             batch['keypoints_3d'] = torch.cat((smpl_output_gt.joints[:,:NUM_JOINTS], ones), dim=-1)
@@ -205,7 +205,7 @@ class CameraHMR(pl.LightningModule):
             gt_joints2d = perspective_projection(
                 batch['keypoints_3d'][...,:3],
                 rotation = torch.eye(3, device=device).unsqueeze(0).expand(batch_size, -1, -1),
-                translation=batch['translation_visual'][...,:3],
+                translation=batch['trans_kps'][...,:3],
                 cam_intrinsics=batch['cam_int'],
             )
             batch['keypoints_2d_orig_calculated'] = gt_joints2d

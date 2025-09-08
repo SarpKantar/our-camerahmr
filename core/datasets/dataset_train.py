@@ -18,7 +18,7 @@ import re
 log = get_pylogger(__name__)
 
 DEBUG = True
-DEBUG_FOLDER = '/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images_generated_compare'
+DEBUG_FOLDER = '/fast/mkocabas/camhmr_output/mk_debug/'
 os.makedirs(DEBUG_FOLDER, exist_ok=True)
 
 class DatasetTrain(Dataset):
@@ -159,13 +159,14 @@ class DatasetTrain(Dataset):
                 ax.scatter(joints2d[i, 0], joints2d[i, 1], s=0.2)
             plt.axis('off')
             return plt
-        '''
-        p2d = project(verts_cam[None], K[None])
-        plt = visualize_2d(img_rgb, p2d)
-        out_path = os.path.join(DEBUG_FOLDER, f"2d_{tag}_{os.path.basename(item['imgname'])}")
-        plt.savefig(out_path, bbox_inches='tight', pad_inches=0)
-        plt.close()
-        '''
+        
+        # p2d = project(verts_cam[None], K[None])
+        # plt = visualize_2d(img_rgb, p2d)
+        # out_path = os.path.join(DEBUG_FOLDER, f"2d_{tag}_{os.path.basename(item['imgname'])}")
+        # plt.savefig(out_path, bbox_inches='tight', pad_inches=0)
+        # plt.close()
+        print('dataloader -- item["translation"]',  item['translation'][:3])
+        print('dataloader -- item["translation_visual"]', item['translation_visual'][:3])
         #opencv saving 
         #40-50 photos
         
