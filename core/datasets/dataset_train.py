@@ -132,7 +132,7 @@ class DatasetTrain(Dataset):
                 return item
 
             except Exception as e:
-                log.warning(f"Skipping img {self.imgname} due to error: {e}")
+                log.warning(f"Skipping index {index} due to error: {e}")
                 return self.__getitem__((index + 1) % self.__len__())
 
     def __len__(self):
