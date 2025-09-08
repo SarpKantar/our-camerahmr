@@ -227,7 +227,8 @@ class DatasetTrain(Dataset):
         ):
             
             im1 = _to_hwc_uint8(img_rgb)
-            im1 = cv2.rotate(im1, cv2.ROTATE_90_CLOCKWISE)
+            if self.rotate_flag:
+                im1 = cv2.rotate(im1, cv2.ROTATE_90_CLOCKWISE)
             h1, w1 = im1.shape[:2]
             pts1 = _pts_to_pixels(p2d, w1, h1)
 
