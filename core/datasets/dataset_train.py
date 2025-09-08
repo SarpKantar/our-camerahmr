@@ -60,24 +60,9 @@ class DatasetTrain(Dataset):
             self.trans_cam = self.data['trans_cam']
         else:
             self.trans_cam = np.zeros((self.imgname.shape[0],3))
-       
-        # store all indices first
-        all_indices = np.arange(len(self.data['imgname']))
+        log.info(f'Loaded {self.dataset} dataset, num samples {self.length}')
 
-        # filter valid ones
-        valid_indices = []
-        for idx in all_indices:
-            imgname = os.path.join(self.img_dir, self.data['imgname'][idx])
-            if os.path.exists(imgname) and cv2.imread(imgname) is not None:
-                valid_indices.append(idx)
-
-        self.valid_indices = valid_indices
-        self.length = len(self.valid_indices)
-        log.info(f"Loaded {self.dataset} dataset, {self.length} valid samples out of {len(all_indices)}")
-
-
-    def __getitem__(self, non_index):
-        index = self.valid_indices[non_index]
+    def __getitem__(self, index):
         item = {}
         scale = self.scale[index].copy()
         center = self.center[index].copy()
@@ -93,6 +78,9 @@ class DatasetTrain(Dataset):
         augm_config = copy.deepcopy(self.cfg.DATASETS.CONFIG)
         imgname = os.path.join(self.img_dir, self.imgname[index])
         cv_img = cv2.imread(imgname, cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
+        if cv_img is None:  # couldn't read image
+            log.warning(f"Skipping unreadable image: {imgname}")
+            return self.__getitem__((index + 1) % self.__len__())
         cv_img = cv_img[:, :, ::-1]
         aspect_ratio, img_full_resized = resize_image(cv_img, 256)
         img_full_resized = np.transpose(img_full_resized.astype('float32'),
