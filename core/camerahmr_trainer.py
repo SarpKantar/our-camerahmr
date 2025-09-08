@@ -28,8 +28,6 @@ from .constants import (
     REGRESSOR_H36M, VITPOSE_BACKBONE, SMPL_MODEL_DIR
 )
 
-import cv2, os 
-
 log = get_pylogger(__name__)
 
 class CameraHMR(pl.LightningModule):
@@ -108,7 +106,7 @@ class CameraHMR(pl.LightningModule):
         # Use RGB image as input
         x = batch['img']
         batch_size = x.shape[0]
-
+        
         # Compute conditioning features using the backbone
         # if using ViT backbone, we need to use a different aspect ratio
         conditioning_feats = self.backbone(x[:,:,:,32:-32])
@@ -118,7 +116,6 @@ class CameraHMR(pl.LightningModule):
         b = batch['box_size']
         img_h = batch['img_size'][:,0]
         img_w = batch['img_size'][:,1]
-        batch['cam_int'] = batch['cam_int'].clamp(0, 10000)
         if train:
             cam_intrinsics = batch['cam_int']
             fl_h = cam_intrinsics[:,0,0]
@@ -137,19 +134,6 @@ class CameraHMR(pl.LightningModule):
         # Original
         bbox_info = torch.stack([cx - img_w / 2., cy - img_h / 2., b],
                                 dim=-1)
-        # right before bbox_info divisions ------------------------------------------------------------
-        eps = 1e-6
-        cam00 = cam_intrinsics[:, 0, 0]
-        if not torch.isfinite(cam00).all() or (cam00.abs() < eps).any():
-            raise RuntimeError(f"Bad cam00 at step {self.global_step}: min={cam00.min()} max={cam00.max()}")
-
-        if not torch.isfinite(batch['box_size']).all() or (batch['box_size'].abs() < eps).any():
-            raise RuntimeError(f"Bad box_size at step {self.global_step}")
-
-        if not torch.isfinite(batch['img_size']).all() or (batch['img_size'] == 0).any():
-            raise RuntimeError(f"Bad img_size at step {self.global_step}")
-        # ----------------------------------------------------------------------------------------------
-
         bbox_info[:, :2] = bbox_info[:, :2] / cam_intrinsics[:, 0, 0].unsqueeze(-1)   # [-1, 1]
         bbox_info[:, 2] = (bbox_info[:, 2] / cam_intrinsics[:, 0, 0])  # [-1, 1]
 
@@ -162,14 +146,11 @@ class CameraHMR(pl.LightningModule):
         pred_smpl_params['betas'] = pred_smpl_params['betas'].reshape(batch_size, -1)
         smpl_output = self.smpl_layer(**{k: v.float() for k,v in pred_smpl_params.items()}, pose2rot=False)
         if train:
-            #smpl_output_gt = self.smpl(**{k: v.float() for k,v in batch['smpl_params'].items()})
-            test_smpl = smplx.SMPL(SMPL_MODEL_DIR).to('cuda')
-            smpl_output_gt = test_smpl(global_orient=batch['smpl_params']['global_orient'], body_pose=batch['smpl_params']['body_pose'], betas=batch['smpl_params']['betas'])  
-            batch['gt_vertices'] = smpl_output_gt.vertices 
-            n_joints = 21 # NUM_JOINTS
-            ones = torch.ones((batch_size, n_joints, 1),device=self.device)
-            batch['keypoints_3d'] = torch.cat((smpl_output_gt.joints[:,:n_joints], ones), dim=-1)
-            
+            smpl_output_gt = self.smpl(**{k: v.float() for k,v in batch['smpl_params'].items()})
+            batch['gt_vertices'] = smpl_output_gt.vertices
+            ones = torch.ones((batch_size, NUM_JOINTS, 1),device=self.device)
+            batch['keypoints_3d'] = torch.cat((smpl_output_gt.joints[:,:NUM_JOINTS], ones), dim=-1)
+
         pred_keypoints_3d = smpl_output.joints
         pred_vertices = smpl_output.vertices
         output = {}
@@ -203,26 +184,6 @@ class CameraHMR(pl.LightningModule):
             translation=cam_t,
             cam_intrinsics=batch['cam_int'],
         )
-        if train:
-            gt_joints2d = perspective_projection(
-                batch['keypoints_3d'][...,:3],
-                rotation = torch.eye(3, device=device).unsqueeze(0).expand(batch_size, -1, -1),
-                translation=batch['trans_kps'][...,:3],
-                cam_intrinsics=batch['cam_int'],
-            )
-            batch['keypoints_2d_orig_calculated'] = gt_joints2d
-            img_orig = cv2.imread(batch['imgname'][0])
-            rot_img = cv2.rotate(img_orig, cv2.ROTATE_90_CLOCKWISE).copy()
-            for j in gt_joints2d[0]:
-                cv2.circle(rot_img, (int(j[0]), int(j[1])), 2, (0, 255, 0), 2)
-            cv2.imwrite('/fast/mkocabas/camhmr_output/test.jpg', rot_img)
-            import ipdb; ipdb.set_trace()
-            translation = batch['_trans']
-            gt_joints2d[:, :, :2] = trans_points2d_parallel(gt_joints2d[:, :, :2], translation)
-            batch['keypoints_2d_gt_calculated'] = gt_joints2d
-            # TODO: compute keypoints_2d
-            # TODO: orig_keypoints_2d
-            
         if self.cfg.LOSS_WEIGHTS['VERTS2D'] or self.cfg.LOSS_WEIGHTS['VERTS2D_CROP'] or self.cfg.LOSS_WEIGHTS['VERTS_2D_NORM']:
             pred_verts_subsampled = self.downsample_mat.matmul(output['pred_vertices'])
 
@@ -272,7 +233,7 @@ class CameraHMR(pl.LightningModule):
                 break
 
     def compute_loss(self, batch: Dict, output: Dict, train: bool = True) -> torch.Tensor:
-        
+
         pred_smpl_params = output['pred_smpl_params']
         pred_keypoints_2d = output['pred_keypoints_2d']
         pred_keypoints_3d = output['pred_keypoints_3d']
@@ -303,6 +264,9 @@ class CameraHMR(pl.LightningModule):
             - kps_2d : [N,2] or [N,3]
             Saves an **RGB** image; no cvtColor used.
             """
+            import cv2
+            import os
+            
             img = denormalize_images(img_chw.unsqueeze(0))[0].clamp(0,1)       
             rgb = (img * 255.0).round().byte().permute(1,2,0).cpu().numpy()     
 
@@ -322,9 +286,10 @@ class CameraHMR(pl.LightningModule):
         for i in range(20):
             kps2d = batch['keypoints_2d_gt_calculated'][i] # [44,2]
             img_chw = batch['img'][i]
-            save_keypoints_overlay(img_chw, kps2d, f"/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images_generated_compare/kpts_changed{i}.png")
+            save_keypoints_overlay(img_chw, kps2d, f"/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/6fps_npz/kpts_{i}.png")
         
         import ipdb; ipdb.set_trace()
+        
         img_size = batch['img_size'].rot90().T.unsqueeze(1)
 
         loss_keypoints_3d = self.keypoint_3d_loss(pred_keypoints_3d, gt_keypoints_3d, pelvis_id=25+14)
@@ -374,7 +339,7 @@ class CameraHMR(pl.LightningModule):
             loss += self.cfg.LOSS_WEIGHTS['VERTS_2D_NORM'] * loss_proj_vertices_norm 
 
         if self.cfg.LOSS_WEIGHTS['KEYPOINTS_2D_CROP']:
-            
+
             gt_keypoints_2d = batch['keypoints_2d'].clone()
             pred_keypoints_2d_cropped = trans_points2d_parallel(pred_keypoints_2d, batch['_trans'])
             pred_keypoints_2d_cropped = pred_keypoints_2d_cropped/ self.cfg.MODEL.IMAGE_SIZE - 0.5
@@ -406,9 +371,6 @@ class CameraHMR(pl.LightningModule):
             loss_trans = self.trans_loss(pred_trans, gt_trans)
             loss += self.cfg.LOSS_WEIGHTS['TRANS_LOSS'] * loss_trans
 
-        if torch.isnan(loss_keypoints_2d_cropped).any():
-            import ipdb; ipdb.set_trace()
-        
         losses = dict(loss=loss.detach(),
                       loss_keypoints_3d=loss_keypoints_3d.detach(),
                       loss_vertices=loss_vertices.detach(),
@@ -428,15 +390,6 @@ class CameraHMR(pl.LightningModule):
     def training_step(self, joint_batch: Dict, batch_idx: int) -> Dict:
 
         batch = joint_batch['img']
-        # print one sample path from the dataset (rank 0, first step only)
-        if self.global_step == 0 and getattr(self.trainer, "is_global_zero", True):
-            try:
-                names = batch.get('imgname', None)
-                if names is not None and len(names) > 0:
-                    log.info(f"[Sample TRAIN file] {names[0]}")
-            except Exception as e:
-                log.warning(f"Could not print train sample path: {e}")
-                
         # mocap_batch = joint_batch['mocap']
         optimizer = self.optimizers(use_pl_optimizer=True)
         # if self.cfg.LOSS_WEIGHTS.ADVERSARIAL > 0:
@@ -662,3 +615,5 @@ class CameraHMR(pl.LightningModule):
 
     def on_test_epoch_end(self):
         return self.on_validation_epoch_end()
+
+       
