@@ -253,7 +253,7 @@ class DatasetTrain(Dataset):
                 out = np.hstack([canv1, canv2])
 
             os.makedirs(os.path.dirname(combined_path), exist_ok=True)
-            cv2.imwrite(combined_path, out)
+            cv2.imwrite(combined_path.replace('png', 'jpg'), out)
         
         p2d = project(verts_cam[None], K[None])
         combined = os.path.join(DEBUG_FOLDER, f"change_{tag}_{os.path.basename(item['imgname'])}")

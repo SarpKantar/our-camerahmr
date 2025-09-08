@@ -163,10 +163,12 @@ class CameraHMR(pl.LightningModule):
         smpl_output = self.smpl_layer(**{k: v.float() for k,v in pred_smpl_params.items()}, pose2rot=False)
         if train:
             #smpl_output_gt = self.smpl(**{k: v.float() for k,v in batch['smpl_params'].items()})
-            smpl_output_gt = self.smpl(global_orient=batch['smpl_params']['global_orient'], body_pose=batch['smpl_params']['body_pose'], betas=batch['smpl_params']['betas'])  
+            test_smpl = smplx.SMPL(SMPL_MODEL_DIR)
+            smpl_output_gt = test_smpl(global_orient=batch['smpl_params']['global_orient'], body_pose=batch['smpl_params']['body_pose'], betas=batch['smpl_params']['betas'])  
             batch['gt_vertices'] = smpl_output_gt.vertices 
-            ones = torch.ones((batch_size, NUM_JOINTS, 1),device=self.device)
-            batch['keypoints_3d'] = torch.cat((smpl_output_gt.joints[:,:NUM_JOINTS], ones), dim=-1)
+            n_joints = 21 # NUM_JOINTS
+            ones = torch.ones((batch_size, n_joints, 1),device=self.device)
+            batch['keypoints_3d'] = torch.cat((smpl_output_gt.joints[:,:n_joints], ones), dim=-1)
             
         pred_keypoints_3d = smpl_output.joints
         pred_vertices = smpl_output.vertices
@@ -209,6 +211,11 @@ class CameraHMR(pl.LightningModule):
                 cam_intrinsics=batch['cam_int'],
             )
             batch['keypoints_2d_orig_calculated'] = gt_joints2d
+            img_orig = cv2.imread(batch['imgname'][0])
+            rot_img = cv2.rotate(img_orig, cv2.ROTATE_90_CLOCKWISE).copy()
+            for j in gt_joints2d[0]:
+                cv2.circle(rot_img, (int(j[0]), int(j[1])), 2, (0, 255, 0), 2)
+            cv2.imwrite('/fast/mkocabas/camhmr_output/test.jpg', rot_img)
             import ipdb; ipdb.set_trace()
             translation = batch['_trans']
             gt_joints2d[:, :, :2] = trans_points2d_parallel(gt_joints2d[:, :, :2], translation)
