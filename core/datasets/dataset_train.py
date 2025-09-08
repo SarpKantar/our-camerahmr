@@ -98,7 +98,7 @@ class DatasetTrain(Dataset):
         img = cv2.imread(item['imgname'], cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
         if img is None:
             return None
-        #img = self._maybe_rotate(img)  
+        img = self._maybe_rotate(img)  
         img_rgb = img[:, :, ::-1].copy()
         
         def remap_bedlam_path(path: str) -> str:
@@ -114,7 +114,7 @@ class DatasetTrain(Dataset):
         img_30fps = cv2.imread(remap_bedlam_path(item['imgname']), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
         if img_30fps is None:
             return None
-        #img_30fps = self._maybe_rotate(img_30fps)  
+        img_30fps = self._maybe_rotate(img_30fps)  
         img_rgb_30fps = img_30fps[:, :, ::-1].copy()
 
         h, w = img_rgb.shape[:2]
