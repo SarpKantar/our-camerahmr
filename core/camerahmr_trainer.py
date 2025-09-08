@@ -313,7 +313,7 @@ class CameraHMR(pl.LightningModule):
         for i in range(20):
             kps2d = batch['keypoints_2d_gt_calculated'][i] # [44,2]
             img_chw = batch['img'][i]
-            save_keypoints_overlay(img_chw, kps2d, f"/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images_generated_compare/kpts_bedlam_trans_aug{i}.png")
+            save_keypoints_overlay(img_chw, kps2d, f"/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/bedlam_prep_debug_images_generated_compare/kpts_changed{i}.png")
         
         import ipdb; ipdb.set_trace()
         img_size = batch['img_size'].rot90().T.unsqueeze(1)
