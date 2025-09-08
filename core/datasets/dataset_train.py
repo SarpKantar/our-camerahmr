@@ -255,7 +255,7 @@ class DatasetTrain(Dataset):
             cv2.imwrite(combined_path, out)
         
         p2d = project(verts_cam[None], K[None])
-        combined = os.path.join(DEBUG_FOLDER, f"2d_side_by_side_{tag}_{os.path.basename(item['imgname'])}")
+        combined = os.path.join(DEBUG_FOLDER, f"change_{tag}_{os.path.basename(item['imgname'])}")
         visualize_2d_cv_side_by_side(img_rgb, img_rgb_30fps, p2d, combined)
 
     def __getitem__(self, index):
