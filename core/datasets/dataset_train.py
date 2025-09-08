@@ -50,13 +50,7 @@ class DatasetTrain(Dataset):
         self.keypoints = self.data['gtkps']
         
         if 'poses_cam' in self.data:
-            # x = self.data['poses_cam'][:, :66]  
-            # pad = [(0, 0)] * x.ndim
-            # pad[-1] = (0, 6)  
-            # x72 = np.pad(x, pad, mode='constant', constant_values=0) 
-            # self.body_pose = x72[:, :NUM_PARAMS_SMPL*3].astype(np.float)
-            x72 =self.data['poses_cam'][:, :72]  
-            self.body_pose = x72[:, :NUM_PARAMS_SMPL*3].astype(np.float)
+            self.body_pose = self.data['poses_cam'][:, :NUM_PARAMS_SMPL*3].astype(np.float)
         elif 'pose' in self.data:
             self.body_pose = self.data['pose'][:, :NUM_PARAMS_SMPL*3].astype(np.float) 
         else:
@@ -131,7 +125,7 @@ class DatasetTrain(Dataset):
 
         # 3) SMPL forward
         go = torch.from_numpy(item['smpl_params']['global_orient']).float().view(1, 3)
-        body = torch.from_numpy(item['smpl_params']['body_pose'][3:66]).float().view(1, 21, 3)
+        body = torch.from_numpy(item['smpl_params']['body_pose']).float().view(1, (NUM_PARAMS_SMPL - 3) * 3)
         bet = torch.from_numpy(item['smpl_params']['betas']).float().view(1, -1)
         #c_trans, trans_cam, smplx parameter
         c_trans = torch.from_numpy(item['translation'][:3]).float().view(1, 3)
@@ -165,7 +159,13 @@ class DatasetTrain(Dataset):
                 ax.scatter(joints2d[i, 0], joints2d[i, 1], s=0.2)
             plt.axis('off')
             return plt
-      
+        '''
+        p2d = project(verts_cam[None], K[None])
+        plt = visualize_2d(img_rgb, p2d)
+        out_path = os.path.join(DEBUG_FOLDER, f"2d_{tag}_{os.path.basename(item['imgname'])}")
+        plt.savefig(out_path, bbox_inches='tight', pad_inches=0)
+        plt.close()
+        '''
         #opencv saving 
         #40-50 photos
         
@@ -215,25 +215,48 @@ class DatasetTrain(Dataset):
             return canvas  # BGR
 
         def visualize_2d_cv_side_by_side(
-            img_rgb, p2d, combined_path, *,
+            img_rgb, img_rgb_30fps, p2d, combined_path, *,
             color=(0, 255, 0), radius=2, thickness=-1, alpha=None,
             labels=None, sep_px=8
         ):
-            
+            """
+            Draw points on both images and save a single side-by-side image.
+            - img_rgb, img_rgb_30fps: HxWx3 RGB (np/torch) or CHW tensors
+            - p2d: Nx2 (pixels or [0,1]) or Nx3 (homogeneous), or [1,N,2/3]
+            - combined_path: output path for the concatenated image
+            """
+            # Normalize & prepare
             im1 = _to_hwc_uint8(img_rgb)
-            if self.rotate_flag:
-                im1 = cv2.rotate(im1, cv2.ROTATE_90_CLOCKWISE)
+            im2 = _to_hwc_uint8(img_rgb_30fps)
             h1, w1 = im1.shape[:2]
-            pts1 = _pts_to_pixels(p2d, w1, h1)
+            h2, w2 = im2.shape[:2]
 
+            # Points per image (handles normalized coords per-image size)
+            pts1 = _pts_to_pixels(p2d, w1, h1)
+            pts2 = _pts_to_pixels(p2d, w2, h2)
+
+            # Draw overlays (returns BGR)
             canv1 = _draw_points(im1, pts1, color=color, radius=radius, thickness=thickness, alpha=alpha, label=labels[0] if labels else None)
+            canv2 = _draw_points(im2, pts2, color=color, radius=radius, thickness=thickness, alpha=alpha, label=labels[1] if labels else None)
+
+            # Match heights for clean hconcat
+            if h1 != h2:
+                new_w2 = int(w2 * (h1 / h2))
+                canv2 = cv2.resize(canv2, (new_w2, h1), interpolation=cv2.INTER_AREA)
+
+            # Optional separator
+            if sep_px > 0:
+                sep = np.full((canv1.shape[0], sep_px, 3), 32, dtype=np.uint8)
+                out = np.hstack([canv1, sep, canv2])
+            else:
+                out = np.hstack([canv1, canv2])
 
             os.makedirs(os.path.dirname(combined_path), exist_ok=True)
-            cv2.imwrite(combined_path, canv1)
+            cv2.imwrite(combined_path, out)
         
         p2d = project(verts_cam[None], K[None])
-        combined = os.path.join(DEBUG_FOLDER, f"Translated_{tag}_{os.path.basename(item['imgname'])}")
-        visualize_2d_cv_side_by_side(img_rgb, p2d, combined)
+        combined = os.path.join(DEBUG_FOLDER, f"2d_side_by_side_{tag}_{os.path.basename(item['imgname'])}")
+        visualize_2d_cv_side_by_side(img_rgb, img_rgb_30fps, p2d, combined)
 
     def __getitem__(self, index):
         item = {}
@@ -270,8 +293,8 @@ class DatasetTrain(Dataset):
         item['translation_visual'] = self.cam_ext[index][:, 3]
         if 'trans_cam' in self.data.files:
             #c_trans, trans_cam, smplx parameter
-            item['translation'] = self.trans_cam[index] 
-       
+            item['translation'] = self.trans_cam[index]
+        
         img_patch_rgba = None
         img_patch_cv = None
         img_patch_rgba, \
@@ -292,8 +315,6 @@ class DatasetTrain(Dataset):
         new_center = np.array([cx, cy])
         img_patch = img_patch_rgba[:3,:,:]
         item['cam_int'] = np.array(self.cam_int[index]).astype(np.float32)
-        item['cam_ext'] = np.array(self.cam_ext[index]).astype(np.float32)
-        item['trans_kps'] = item['translation'] + item['translation_visual'][:3]
         item['img_disp'] = img_patch_cv
         item['img'] = img_patch
         item['keypoints_2d'] = keypoints_2d.astype(np.float32)
@@ -305,13 +326,14 @@ class DatasetTrain(Dataset):
         item['_trans'] = trans
         item['imgname'] = imgname
         item['dataset'] = self.dataset
-         
+        
         #debug imag
         if DEBUG:
-            import ipdb;ipdb.set_trace()
             self._render_mesh_on_full_image(item, tag='train')
+            import ipdb;ipdb.set_trace()
         return item
 
     def __len__(self):
         return int(len(self.imgname))
+        
        
