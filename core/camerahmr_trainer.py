@@ -164,7 +164,7 @@ class CameraHMR(pl.LightningModule):
         if train:
             #smpl_output_gt = self.smpl(**{k: v.float() for k,v in batch['smpl_params'].items()})
             smpl_output_gt = self.smpl(global_orient=batch['smpl_params']['global_orient'], body_pose=batch['smpl_params']['body_pose'], betas=batch['smpl_params']['betas'], transl=batch['translation'][...,:3])  
-            batch['gt_vertices'] = smpl_output_gt.vertices
+            batch['gt_vertices'] = smpl_output_gt.vertices + batch['translation_visual'][...,:3]
             ones = torch.ones((batch_size, NUM_JOINTS, 1),device=self.device)
             batch['keypoints_3d'] = torch.cat((smpl_output_gt.joints[:,:NUM_JOINTS], ones), dim=-1)
 
