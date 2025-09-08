@@ -284,7 +284,6 @@ class CameraHMR(pl.LightningModule):
             cv2.imwrite(out_path, bgr)
 
         for i in range(20):
-            import ipdb; ipdb.set_trace()
             kps2d = batch['keypoints_2d'][i,:,:2] # [44,2]
             kps2d = (kps2d + 0.5) * 256
             img_chw = batch['img'][i]
