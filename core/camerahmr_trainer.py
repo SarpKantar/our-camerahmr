@@ -284,12 +284,11 @@ class CameraHMR(pl.LightningModule):
             cv2.imwrite(out_path, bgr)
 
         for i in range(20):
-            kps2d = batch['keypoints_2d'][i][:,:2] # [44,2]
+            import ipdb; ipdb.set_trace()
+            kps2d = batch['keypoints_2d'][i,:,:2] # [44,2]
             kps2d = (kps2d + 0.5) * 256
             img_chw = batch['img'][i]
             save_keypoints_overlay(img_chw, kps2d, f"/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/6fps_npz/kpts_{i}.png")
-        
-        import ipdb; ipdb.set_trace()
         
         img_size = batch['img_size'].rot90().T.unsqueeze(1)
 
