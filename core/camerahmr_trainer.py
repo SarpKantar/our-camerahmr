@@ -162,12 +162,7 @@ class CameraHMR(pl.LightningModule):
         pred_smpl_params['betas'] = pred_smpl_params['betas'].reshape(batch_size, -1)
         smpl_output = self.smpl_layer(**{k: v.float() for k,v in pred_smpl_params.items()}, pose2rot=False)
         if train:
-            import ipdb;ipdb.set_trace()
-            smpl_params = batch['smpl_params']
-            smpl_params['global_orient'] = smpl_params['global_orient'].reshape(batch_size, -1, 3, 3)
-            smpl_params['body_pose'] = smpl_params['body_pose'].reshape(batch_size, -1, 3, 3)
-            smpl_params['betas'] = smpl_params['betas'].reshape(batch_size, -1)
-            smpl_output_gt = self.smpl(**{k: v.float() for k,v in smpl_params.items()}, pose2rot=False)
+            smpl_output_gt = self.smpl(**{k: v.float() for k,v in batch['smpl_params'].items()})
             batch['gt_vertices'] = smpl_output_gt.vertices
             ones = torch.ones((batch_size, NUM_JOINTS, 1),device=self.device)
             batch['keypoints_3d'] = torch.cat((smpl_output_gt.joints[:,:NUM_JOINTS], ones), dim=-1)

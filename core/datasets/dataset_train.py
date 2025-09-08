@@ -287,6 +287,7 @@ class DatasetTrain(Dataset):
                     'betas': self.betas[index].astype(np.float32),
                     }
         item['smpl_params'] = smpl_params
+        import ipdb;ipdb.set_trace()
         
         #item['translation'] = self.cam_ext[index][:, 3]
         # cam_ext, cam_trans, vertices + trans
