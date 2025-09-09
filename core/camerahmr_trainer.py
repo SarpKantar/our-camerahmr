@@ -116,8 +116,6 @@ class CameraHMR(pl.LightningModule):
         b = batch['box_size']
         img_h = batch['img_size'][:,0]
         img_w = batch['img_size'][:,1]
-        batch['cam_int'] = batch['cam_int'].clamp(0, 10000)
-        
         if train:
             cam_intrinsics = batch['cam_int']
             fl_h = cam_intrinsics[:,0,0]
@@ -247,51 +245,8 @@ class CameraHMR(pl.LightningModule):
         # Get annotations
         gt_keypoints_3d = batch['keypoints_3d']
         gt_smpl_params = batch['smpl_params']
-        
-        '''
-        # TODO: visualize keypoints_2d on cropped images
-        
-        IMAGE_MEAN = [0.485, 0.456, 0.406]
-        IMAGE_STD  = [0.229, 0.224, 0.225]
 
-        def denormalize_images(images):
-            # images: [B,3,H,W] normalized
-            return images * torch.tensor(IMAGE_STD, device=images.device).view(1,3,1,1) + \
-                torch.tensor(IMAGE_MEAN, device=images.device).view(1,3,1,1)
 
-        def save_keypoints_overlay(img_chw, kps_2d, out_path,
-                                                radius=2, color_rgb=(0,255,0),
-                                                thickness=-1, scale_from=None):
-            """
-            - img_chw: [3,H,W] normalized tensor (ImageNet stats)
-            - kps_2d : [N,2] or [N,3]
-            Saves an **RGB** image; no cvtColor used.
-            """
-            import cv2
-            import os
-            
-            img = denormalize_images(img_chw.unsqueeze(0))[0].clamp(0,1)       
-            rgb = (img * 255.0).round().byte().permute(1,2,0).cpu().numpy()     
-
-            bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-
-            h, w = bgr.shape[:2]
-            pts = kps_2d
-
-            color_bgr = (int(color_rgb[2]), int(color_rgb[1]), int(color_rgb[0]))
-            for (x, y) in pts:
-                if 0 <= x < w and 0 <= y < h:
-                    cv2.circle(bgr, (int(x), int(y)), radius, color_bgr, thickness, lineType=cv2.LINE_AA)
-
-            os.makedirs(os.path.dirname(out_path), exist_ok=True)
-            cv2.imwrite(out_path, bgr)
-
-        for i in range(20):
-            kps2d = batch['keypoints_2d'][i,:,:2] # [44,2]
-            kps2d = (kps2d + 0.5) * 256
-            img_chw = batch['img'][i]
-            save_keypoints_overlay(img_chw, kps2d, f"/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/6fps_npz_gen/kpts_{i}.png")
-        '''
         img_size = batch['img_size'].rot90().T.unsqueeze(1)
 
         loss_keypoints_3d = self.keypoint_3d_loss(pred_keypoints_3d, gt_keypoints_3d, pelvis_id=25+14)
@@ -344,22 +299,8 @@ class CameraHMR(pl.LightningModule):
 
             gt_keypoints_2d = batch['keypoints_2d'].clone()
             pred_keypoints_2d_cropped = trans_points2d_parallel(pred_keypoints_2d, batch['_trans'])
-            
-            # filter non-valid 2d keypoints
-            invalid_kp2d_mask = ((pred_keypoints_2d_cropped < 0.0) & (pred_keypoints_2d_cropped > img_size)).all(dim=-1, keepdim=True)
             pred_keypoints_2d_cropped = pred_keypoints_2d_cropped/ self.cfg.MODEL.IMAGE_SIZE - 0.5
 
-            pred_keypoints_2d_cropped = torch.where(
-                invalid_kp2d_mask, 
-                torch.zeros_like(pred_keypoints_2d_cropped), 
-                pred_keypoints_2d_cropped
-            )
-            gt_keypoints_2d = torch.where(
-                invalid_kp2d_mask,
-                torch.zeros_like(gt_keypoints_2d),
-                gt_keypoints_2d
-            )
-            
             loss_keypoints_2d_cropped = self.keypoint_2d_loss(pred_keypoints_2d_cropped, gt_keypoints_2d)
             loss += self.cfg.LOSS_WEIGHTS['KEYPOINTS_2D_CROP'] * loss_keypoints_2d_cropped
 
@@ -386,10 +327,7 @@ class CameraHMR(pl.LightningModule):
             pred_trans = output['pred_cam_t']
             loss_trans = self.trans_loss(pred_trans, gt_trans)
             loss += self.cfg.LOSS_WEIGHTS['TRANS_LOSS'] * loss_trans
-        
-        if torch.isnan(loss_keypoints_2d_cropped).any():
-            import ipdb; ipdb.set_trace()
-            
+
         losses = dict(loss=loss.detach(),
                       loss_keypoints_3d=loss_keypoints_3d.detach(),
                       loss_vertices=loss_vertices.detach(),
@@ -431,25 +369,6 @@ class CameraHMR(pl.LightningModule):
             gn = torch.nn.utils.clip_grad_norm_(self.get_parameters(), self.cfg.TRAIN.GRAD_CLIP_VAL, error_if_nonfinite=True)
             self.log('train/grad_norm', gn, on_step=True, on_epoch=True, prog_bar=True, logger=True,sync_dist=True)
         optimizer.step()
-        
-        '''
-        losses = output.get('losses', {})
-        log_payload = {
-            'train/loss': losses.get('loss', loss.detach()),
-            'train/loss_keypoints_3d': losses.get('loss_keypoints_3d'),
-            'train/loss_vertices': losses.get('loss_vertices'),
-            'train/loss_kp2d_cropped': losses.get('loss_kp2d_cropped'),
-        }
-        
-        for name, val in log_payload.items():
-            if val is None:
-                continue
-            # ensure scalar float tensor
-            if not torch.is_tensor(val):
-                val = torch.as_tensor(val, device=self.device)
-            val = val.float()
-            self.log(name, val, on_step=True, on_epoch=True, prog_bar=False, logger=True, sync_dist=True)
-        '''
  
         self.log('train/loss', output['losses']['loss'], on_step=True, on_epoch=True, prog_bar=True, logger=False,sync_dist=True)
         return output
@@ -653,5 +572,3 @@ class CameraHMR(pl.LightningModule):
 
     def on_test_epoch_end(self):
         return self.on_validation_epoch_end()
-
-       
