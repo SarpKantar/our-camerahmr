@@ -292,7 +292,7 @@ class CameraHMR(pl.LightningModule):
             img_chw = batch['img'][i]
             save_keypoints_overlay(img_chw, kps2d, f"/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/test_slowness/kpts_{i}.png")
     
-         img_size = batch['img_size'].rot90().T.unsqueeze(1)
+        img_size = batch['img_size'].rot90().T.unsqueeze(1)
 
         loss_keypoints_3d = self.keypoint_3d_loss(pred_keypoints_3d, gt_keypoints_3d, pelvis_id=25+14)
         loss_vertices = self.vertices_loss(output['pred_vertices'], batch['gt_vertices'])
