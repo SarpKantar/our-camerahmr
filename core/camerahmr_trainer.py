@@ -248,7 +248,7 @@ class CameraHMR(pl.LightningModule):
         gt_keypoints_3d = batch['keypoints_3d']
         gt_smpl_params = batch['smpl_params']
         
-        '''
+    
         # TODO: visualize keypoints_2d on cropped images
         
         IMAGE_MEAN = [0.485, 0.456, 0.406]
@@ -290,9 +290,9 @@ class CameraHMR(pl.LightningModule):
             kps2d = batch['keypoints_2d'][i,:,:2] # [44,2]
             kps2d = (kps2d + 0.5) * 256
             img_chw = batch['img'][i]
-            save_keypoints_overlay(img_chw, kps2d, f"/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/6fps_npz_gen/kpts_{i}.png")
-        '''
-        img_size = batch['img_size'].rot90().T.unsqueeze(1)
+            save_keypoints_overlay(img_chw, kps2d, f"/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/test_slowness/kpts_{i}.png")
+    
+         img_size = batch['img_size'].rot90().T.unsqueeze(1)
 
         loss_keypoints_3d = self.keypoint_3d_loss(pred_keypoints_3d, gt_keypoints_3d, pelvis_id=25+14)
         loss_vertices = self.vertices_loss(output['pred_vertices'], batch['gt_vertices'])
