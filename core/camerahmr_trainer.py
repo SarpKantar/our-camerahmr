@@ -116,7 +116,7 @@ class CameraHMR(pl.LightningModule):
         b = batch['box_size']
         img_h = batch['img_size'][:,0]
         img_w = batch['img_size'][:,1]
-        #batch['cam_int'] = batch['cam_int'].clamp(0, 10000)
+        batch['cam_int'] = batch['cam_int'].clamp(0, 10000)
         
         if train:
             cam_intrinsics = batch['cam_int']
@@ -432,6 +432,7 @@ class CameraHMR(pl.LightningModule):
             self.log('train/grad_norm', gn, on_step=True, on_epoch=True, prog_bar=True, logger=True,sync_dist=True)
         optimizer.step()
         
+        '''
         losses = output.get('losses', {})
         log_payload = {
             'train/loss': losses.get('loss', loss.detach()),
@@ -448,9 +449,9 @@ class CameraHMR(pl.LightningModule):
                 val = torch.as_tensor(val, device=self.device)
             val = val.float()
             self.log(name, val, on_step=True, on_epoch=True, prog_bar=False, logger=True, sync_dist=True)
-
+        '''
  
-        #self.log('train/loss', output['losses']['loss'], on_step=True, on_epoch=True, prog_bar=True, logger=False,sync_dist=True)
+        self.log('train/loss', output['losses']['loss'], on_step=True, on_epoch=True, prog_bar=True, logger=False,sync_dist=True)
         return output
 
    
