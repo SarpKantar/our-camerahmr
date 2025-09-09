@@ -346,12 +346,26 @@ class CameraHMR(pl.LightningModule):
             pred_keypoints_2d_cropped = trans_points2d_parallel(pred_keypoints_2d, batch['_trans'])
             
             # filter non-valid 2d keypoints
-            invalid_kp2d_mask = torch.isnan(pred_keypoints_2d_cropped) 
-            valid_kp2d_mask = ~invalid_kp2d_mask
+            invalid_kp2d_mask =  (
+                torch.isnan(pred_keypoints_2d_cropped).any(dim=-1, keepdim=True) |
+                torch.isinf(pred_keypoints_2d_cropped).any(dim=-1, keepdim=True) |
+                (pred_keypoints_2d_cropped < 0.0).any(dim=-1, keepdim=True) |
+                (pred_keypoints_2d_cropped > self.cfg.MODEL.IMAGE_SIZE).any(dim=-1, keepdim=True)
+            )
+            
             pred_keypoints_2d_cropped = pred_keypoints_2d_cropped/ self.cfg.MODEL.IMAGE_SIZE - 0.5
 
-            pred_keypoints_2d_cropped = valid_kp2d_mask * pred_keypoints_2d_cropped
-            gt_keypoints_2d = valid_kp2d_mask.any(dim=-1, keepdim=True) * gt_keypoints_2d
+            pred_keypoints_2d_cropped = torch.where(
+                invalid_kp2d_mask, 
+                torch.zeros_like(pred_keypoints_2d_cropped), 
+                pred_keypoints_2d_cropped
+            )
+            gt_keypoints_2d = torch.where(
+                invalid_kp2d_mask,
+                torch.zeros_like(gt_keypoints_2d),
+                gt_keypoints_2d
+            )
+            
             loss_keypoints_2d_cropped = self.keypoint_2d_loss(pred_keypoints_2d_cropped, gt_keypoints_2d)
             loss += self.cfg.LOSS_WEIGHTS['KEYPOINTS_2D_CROP'] * loss_keypoints_2d_cropped
 
