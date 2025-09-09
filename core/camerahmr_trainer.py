@@ -116,7 +116,8 @@ class CameraHMR(pl.LightningModule):
         b = batch['box_size']
         img_h = batch['img_size'][:,0]
         img_w = batch['img_size'][:,1]
-   
+        #batch['cam_int'] = batch['cam_int'].clamp(0, 10000)
+        
         if train:
             cam_intrinsics = batch['cam_int']
             fl_h = cam_intrinsics[:,0,0]
@@ -343,8 +344,17 @@ class CameraHMR(pl.LightningModule):
 
             gt_keypoints_2d = batch['keypoints_2d'].clone()
             pred_keypoints_2d_cropped = trans_points2d_parallel(pred_keypoints_2d, batch['_trans'])
+            
+            # filter non-valid 2d keypoints
+            invalid_kp2d_mask = torch.isnan(pred_keypoints_2d_cropped) \
+                * torch.isinf(pred_keypoints_2d_cropped) \
+                    * (pred_keypoints_2d_cropped < 0.0) \
+                        * (pred_keypoints_2d_cropped > self.cfg.MODEL.IMAGE_SIZE)
+            valid_kp2d_mask = ~invalid_kp2d_mask
             pred_keypoints_2d_cropped = pred_keypoints_2d_cropped/ self.cfg.MODEL.IMAGE_SIZE - 0.5
 
+            pred_keypoints_2d_cropped = valid_kp2d_mask * pred_keypoints_2d_cropped
+            gt_keypoints_2d = valid_kp2d_mask.any(dim=-1, keepdim=True) * gt_keypoints_2d
             loss_keypoints_2d_cropped = self.keypoint_2d_loss(pred_keypoints_2d_cropped, gt_keypoints_2d)
             loss += self.cfg.LOSS_WEIGHTS['KEYPOINTS_2D_CROP'] * loss_keypoints_2d_cropped
 
@@ -416,6 +426,22 @@ class CameraHMR(pl.LightningModule):
             gn = torch.nn.utils.clip_grad_norm_(self.get_parameters(), self.cfg.TRAIN.GRAD_CLIP_VAL, error_if_nonfinite=True)
             self.log('train/grad_norm', gn, on_step=True, on_epoch=True, prog_bar=True, logger=True,sync_dist=True)
         optimizer.step()
+        
+        losses = output.get('losses', {})
+        log_payload = {
+            'train/loss': losses.get('loss', loss.detach()),
+            'train/loss_keypoints_3d': losses.get('loss_keypoints_3d'),
+            'train/loss_vertices': losses.get('loss_vertices'),
+            'train/loss_kp2d_cropped': losses.get('loss_kp2d_cropped'),
+        }
+    
+        self.log(
+            log_payload,
+            on_step=True, on_epoch=True,
+            prog_bar=False,
+            logger=True,       
+            sync_dist=True
+        )
  
         self.log('train/loss', output['losses']['loss'], on_step=True, on_epoch=True, prog_bar=True, logger=False,sync_dist=True)
         return output
