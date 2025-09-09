@@ -582,6 +582,50 @@ class CameraHMR(pl.LightningModule):
 
         if batch['keypoints_2d'].shape[1]>=17:
             pred_kp = trans_points2d_parallel(joints2d, batch['_trans'])
+            
+            # TODO: visualize keypoints_2d on cropped images
+        
+            IMAGE_MEAN = [0.485, 0.456, 0.406]
+            IMAGE_STD  = [0.229, 0.224, 0.225]
+
+            def denormalize_images(images):
+                # images: [B,3,H,W] normalized
+                return images * torch.tensor(IMAGE_STD, device=images.device).view(1,3,1,1) + \
+                    torch.tensor(IMAGE_MEAN, device=images.device).view(1,3,1,1)
+
+            def save_keypoints_overlay(img_chw, kps_2d, out_path,
+                                                    radius=2, color_rgb=(0,255,0),
+                                                    thickness=-1, scale_from=None):
+                """
+                - img_chw: [3,H,W] normalized tensor (ImageNet stats)
+                - kps_2d : [N,2] or [N,3]
+                Saves an **RGB** image; no cvtColor used.
+                """
+                import cv2
+                import os
+                
+                img = denormalize_images(img_chw.unsqueeze(0))[0].clamp(0,1)       
+                rgb = (img * 255.0).round().byte().permute(1,2,0).cpu().numpy()     
+
+                bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+
+                h, w = bgr.shape[:2]
+                pts = kps_2d
+
+                color_bgr = (int(color_rgb[2]), int(color_rgb[1]), int(color_rgb[0]))
+                for (x, y) in pts:
+                    if 0 <= x < w and 0 <= y < h:
+                        cv2.circle(bgr, (int(x), int(y)), radius, color_bgr, thickness, lineType=cv2.LINE_AA)
+
+                os.makedirs(os.path.dirname(out_path), exist_ok=True)
+                cv2.imwrite(out_path, bgr)
+            
+            import ipdb; ipdb.set_trace()
+            for i in range(20):
+                kps2d = pred_kp[i,:,:2] # [44,2]
+                img_chw = batch['img'][i]
+                save_keypoints_overlay(img_chw, kps2d, f"/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/test_val/kpts_{i}.png")
+            
             pred_kp = pred_kp / self.cfg.MODEL.IMAGE_SIZE - 0.5
             gt_kp = batch['keypoints_2d']
             mask = gt_kp[:,:,2]>0
