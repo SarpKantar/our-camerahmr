@@ -346,8 +346,7 @@ class CameraHMR(pl.LightningModule):
             pred_keypoints_2d_cropped = trans_points2d_parallel(pred_keypoints_2d, batch['_trans'])
             
             # filter non-valid 2d keypoints
-            in_bounds = ((pred_keypoints_2d_cropped >= 0.0) & (pred_keypoints_2d_cropped <= img_size)).all(dim=-1, keepdim=True)
-            invalid_kp2d_mask = ~in_bounds
+            invalid_kp2d_mask = ((pred_keypoints_2d_cropped < 0.0) & (pred_keypoints_2d_cropped > img_size)).all(dim=-1, keepdim=True)
             pred_keypoints_2d_cropped = pred_keypoints_2d_cropped/ self.cfg.MODEL.IMAGE_SIZE - 0.5
 
             pred_keypoints_2d_cropped = torch.where(
