@@ -434,14 +434,16 @@ class CameraHMR(pl.LightningModule):
             'train/loss_vertices': losses.get('loss_vertices'),
             'train/loss_kp2d_cropped': losses.get('loss_kp2d_cropped'),
         }
-    
-        self.log(
-            log_payload,
-            on_step=True, on_epoch=True,
-            prog_bar=False,
-            logger=True,       
-            sync_dist=True
-        )
+        
+        for name, val in log_payload.items():
+            if val is None:
+                continue
+            # ensure scalar float tensor
+            if not torch.is_tensor(val):
+                val = torch.as_tensor(val, device=self.device)
+            val = val.float()
+            self.log(name, val, on_step=True, on_epoch=True, prog_bar=False, logger=True, sync_dist=True)
+
  
         self.log('train/loss', output['losses']['loss'], on_step=True, on_epoch=True, prog_bar=True, logger=False,sync_dist=True)
         return output
