@@ -248,7 +248,7 @@ class CameraHMR(pl.LightningModule):
         gt_keypoints_3d = batch['keypoints_3d']
         gt_smpl_params = batch['smpl_params']
         
-    
+        '''
         # TODO: visualize keypoints_2d on cropped images
         
         IMAGE_MEAN = [0.485, 0.456, 0.406]
@@ -291,7 +291,7 @@ class CameraHMR(pl.LightningModule):
             kps2d = (kps2d + 0.5) * 256
             img_chw = batch['img'][i]
             save_keypoints_overlay(img_chw, kps2d, f"/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/test_slowness/kpts_{i}.png")
-    
+        '''
         img_size = batch['img_size'].rot90().T.unsqueeze(1)
 
         loss_keypoints_3d = self.keypoint_3d_loss(pred_keypoints_3d, gt_keypoints_3d, pelvis_id=25+14)
@@ -582,7 +582,7 @@ class CameraHMR(pl.LightningModule):
 
         if batch['keypoints_2d'].shape[1]>=17:
             pred_kp = trans_points2d_parallel(joints2d, batch['_trans'])
-            
+            '''
             # TODO: visualize keypoints_2d on cropped images
         
             IMAGE_MEAN = [0.485, 0.456, 0.406]
@@ -620,12 +620,11 @@ class CameraHMR(pl.LightningModule):
                 os.makedirs(os.path.dirname(out_path), exist_ok=True)
                 cv2.imwrite(out_path, bgr)
             
-            import ipdb; ipdb.set_trace()
             for i in range(20):
                 kps2d = pred_kp[i,:,:2] # [44,2]
                 img_chw = batch['img'][i]
                 save_keypoints_overlay(img_chw, kps2d, f"/home/mkocabas/projects/our-camerahmr/logs/camhmr_output/test_val/kpts_{i}.png")
-            
+            '''
             pred_kp = pred_kp / self.cfg.MODEL.IMAGE_SIZE - 0.5
             gt_kp = batch['keypoints_2d']
             mask = gt_kp[:,:,2]>0
