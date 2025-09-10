@@ -5,9 +5,9 @@ import numpy as np
 from pathlib import Path
 
 # ---- Paths ----
-NPZ_ROOT = Path("/home/mkocabas/projects/our-camerahmr/camhmr_data/training-labels/bedlam-labels")
+NPZ_ROOT = Path("/home/mkocabas/projects/our-camerahmr/data/training-labels/bedlam-labels")
 CSV_ROOT = Path("/home/mkocabas/projects/PoseVidGen/vace/dwpose/dwpose_outputs/bedlam_training_labels_dwposed_single_generated_one_npz/pck_valid_frames")
-OUT_ROOT = Path("/home/mkocabas/projects/our-camerahmr/camhmr_data/training-labels/bedlam-labels-genframenum")
+OUT_ROOT = Path("/home/mkocabas/projects/our-camerahmr/data/training-labels/bedlam-labels-genframenum")
 
 OUT_ROOT.mkdir(parents=True, exist_ok=True)
 
