@@ -27,12 +27,12 @@ def read_valid_list(csv_path: Path):
 
 def filter_npz(npz_path: Path, csv_path: Path, out_path: Path):
     with np.load(npz_path, allow_pickle=True) as z:
-        if "imgnames" not in z:
+        if "imgname" not in z:
             print(f"[WARN] 'imgnames' missing in {npz_path.name}; copying unmodified.")
             np.savez(out_path, **{k: z[k] for k in z.files})
             return
 
-        imgnames = z["imgnames"]
+        imgnames = z["imgname"]
         imgnames_py = [str(x) for x in imgnames.tolist()]
         valid_set = read_valid_list(csv_path)
 
@@ -53,8 +53,8 @@ def filter_npz(npz_path: Path, csv_path: Path, out_path: Path):
             else:
                 out_dict[k] = arr
 
-        if "imgnames" in out_dict:
-            out_dict["imgnames"] = out_dict["imgnames"].astype(imgnames.dtype, copy=False)
+        if "imgname" in out_dict:
+            out_dict["imgname"] = out_dict["imgname"].astype(imgnames.dtype, copy=False)
 
         np.savez(out_path, **out_dict)
 
