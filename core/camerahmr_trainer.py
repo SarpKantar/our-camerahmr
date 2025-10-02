@@ -346,7 +346,8 @@ class CameraHMR(pl.LightningModule):
             pred_keypoints_2d_cropped = trans_points2d_parallel(pred_keypoints_2d, batch['_trans'])
             
             # filter non-valid 2d keypoints
-            invalid_kp2d_mask = ((pred_keypoints_2d_cropped < 0.0) & (pred_keypoints_2d_cropped > img_size)).all(dim=-1, keepdim=True)
+            valid_kp2d_mask = ((pred_keypoints_2d_cropped >= 0.0) & (pred_keypoints_2d_cropped <= img_size)).all(dim=-1, keepdim=True)
+            invalid_kp2d_mask = ~valid_kp2d_mask
             pred_keypoints_2d_cropped = pred_keypoints_2d_cropped/ self.cfg.MODEL.IMAGE_SIZE - 0.5
 
             pred_keypoints_2d_cropped = torch.where(
@@ -432,7 +433,6 @@ class CameraHMR(pl.LightningModule):
             self.log('train/grad_norm', gn, on_step=True, on_epoch=True, prog_bar=True, logger=True,sync_dist=True)
         optimizer.step()
         
-        '''
         losses = output.get('losses', {})
         log_payload = {
             'train/loss': losses.get('loss', loss.detach()),
@@ -448,10 +448,12 @@ class CameraHMR(pl.LightningModule):
             if not torch.is_tensor(val):
                 val = torch.as_tensor(val, device=self.device)
             val = val.float()
-            self.log(name, val, on_step=True, on_epoch=True, prog_bar=False, logger=True, sync_dist=True)
-        '''
+            if name == 'train/loss':
+                self.log(name, val, on_step=True, on_epoch=True, prog_bar=True, logger=True, sync_dist=True)
+            else:
+                self.log(name, val, on_step=True, on_epoch=True, prog_bar=False, logger=True, sync_dist=True)
  
-        self.log('train/loss', output['losses']['loss'], on_step=True, on_epoch=True, prog_bar=True, logger=False,sync_dist=True)
+        #self.log('train/loss', output['losses']['loss'], on_step=True, on_epoch=True, prog_bar=True, logger=False,sync_dist=True)
         return output
 
    
