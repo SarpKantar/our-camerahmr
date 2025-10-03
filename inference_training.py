@@ -525,13 +525,12 @@ class TrainingDatasetComparison:
                 # Convert ground truth SMPL params to the right format
                 converted_gt_params = self.convert_gt_smpl_params(smpl_params)
                 gt_cam_trans = smpl_params['cam_trans']
+                gt_focal_length = smpl_params['f']
                 gt_vertices, gt_joints, gt_cam_trans = self.get_ground_truth_mesh(converted_gt_params, batch, gt_cam_trans)
                 
                 # Render ground truth mesh overlay
                 gt_overlay = self.render_mesh_overlay(gt_vertices, gt_cam_trans, bedlam_img,
-                                                    focal_length, img_w, img_h, self.smpl_model.faces)
-                
-                import ipdb; ipdb.set_trace()
+                                                    gt_focal_length, img_w, img_h, self.smpl_model.faces)
                 
                 # Create side-by-side comparison
                 comparison = np.concatenate([pred_overlay, gt_overlay], axis=1)
@@ -575,11 +574,9 @@ class TrainingDatasetComparison:
         
         # Load dataset
         data = np.load(npz_file, allow_pickle=True)
-        import ipdb; ipdb.set_trace()
         img_names = data['imgname']
         centers = data['center']
         scales = data['scale']
-        cam_trans = data['trans_cam']
         
         # Load ground truth SMPL parameters if available
         gt_smpl_params = None
@@ -588,7 +585,8 @@ class TrainingDatasetComparison:
                 'global_orient': data['pose_cam'][:, :3],
                 'body_pose': data['pose_cam'][:, 3:],
                 'betas': data['shape'],
-                'cam_trans': data['trans_cam']
+                'cam_trans': data['trans_cam'],
+                'f': data['cam_int'][:,0,0]
             }
             print(f"Found ground truth SMPL parameters in dataset")
         else:
@@ -618,6 +616,7 @@ class TrainingDatasetComparison:
                 'body_pose': gt_smpl_params['body_pose'][idx:idx+1],
                 'betas': gt_smpl_params['betas'][idx:idx+1],
                 'cam_trans': gt_smpl_params['cam_trans'][idx:idx+1],
+                'f': gt_smpl_params['f'][idx:idx+1]
             }
             
             # Estimate camera intrinsics
