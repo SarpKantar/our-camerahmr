@@ -558,8 +558,6 @@ class TrainingDatasetComparison:
             print(f"Dataset file {npz_file} does not exist")
             return
         
-        import ipdb; ipdb.set_trace()
-        
         # Load dataset
         data = np.load(npz_file, allow_pickle=True)
         img_names = data['imgname']
@@ -568,11 +566,11 @@ class TrainingDatasetComparison:
         
         # Load ground truth SMPL parameters if available
         gt_smpl_params = None
-        if 'pose' in data and 'betas' in data:
+        if 'pose_cam' in data and 'shape' in data:
             gt_smpl_params = {
-                'global_orient': data['pose'][:, :3],
-                'body_pose': data['pose'][:, 3:],
-                'betas': data['betas']
+                'global_orient': data['pose_cam'][:, :3],
+                'body_pose': data['pose_cam'][:, 3:],
+                'betas': data['shape']
             }
             print(f"Found ground truth SMPL parameters in dataset")
         else:
