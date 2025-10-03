@@ -558,6 +558,8 @@ class TrainingDatasetComparison:
             print(f"Dataset file {npz_file} does not exist")
             return
         
+        import ipdb; ipdb.set_trace()
+        
         # Load dataset
         data = np.load(npz_file, allow_pickle=True)
         img_names = data['imgname']
