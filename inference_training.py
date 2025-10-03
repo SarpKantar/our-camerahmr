@@ -578,6 +578,7 @@ class TrainingDatasetComparison:
         img_names = data['imgname']
         centers = data['center']
         scales = data['scale']
+        cam_trans = data['trans_cam']
         
         # Load ground truth SMPL parameters if available
         gt_smpl_params = None
@@ -585,7 +586,8 @@ class TrainingDatasetComparison:
             gt_smpl_params = {
                 'global_orient': data['pose_cam'][:, :3],
                 'body_pose': data['pose_cam'][:, 3:],
-                'betas': data['shape']
+                'betas': data['shape'],
+                'cam_trans': data['trans_cam']
             }
             print(f"Found ground truth SMPL parameters in dataset")
         else:
@@ -608,7 +610,7 @@ class TrainingDatasetComparison:
             
             center = centers[idx]
             scale = scales[idx]
-            import ipdb; ipdb.set_trace()
+  
             # Get ground truth SMPL params for this image
             gt_params = {
                 'global_orient': gt_smpl_params['global_orient'][idx:idx+1],
