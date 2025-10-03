@@ -72,6 +72,8 @@ def main():
 
     # Load image
     img = cv2.imread(data["img_path"])
+    if 'closeup' in NPZ_PATH:
+        img = cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE)
     if img is None:
         raise FileNotFoundError(f"Image not found: {data['img_path']}")
     print(f"Image loaded: {data['img_path']}")
@@ -84,10 +86,9 @@ def main():
     pose = data["pose"]
     shape = data["shape"]
     
-    import ipdb; ipdb.set_trace()
     # Run SMPL model
     model_output = smpl_neutral(
-        betas=torch.tensor(shape).unsqueeze(0).float(),
+        betas=torch.tensor(shape[:10]).unsqueeze(0).float(),
         global_orient=torch.tensor(pose[:3]).unsqueeze(0).float(),
         body_pose=torch.tensor(pose[3:]).unsqueeze(0).float(),
         transl=torch.tensor(translations).unsqueeze(0),
