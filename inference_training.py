@@ -317,6 +317,7 @@ class TrainingDatasetComparison:
         self.model = self.load_model()
         self.cam_model = self.load_cam_model()
         self.smpl_model = smplx.SMPLLayer(model_path=SMPL_MODEL_PATH, num_betas=NUM_BETAS).to(self.device)
+        self.smpl_model_gt = smplx.SMPL(model_path=SMPL_MODEL_PATH, num_betas=NUM_BETAS).to(self.device)
         self.normalize_img = Normalize(mean=IMAGE_MEAN, std=IMAGE_STD)
         # Loss modules (mirror training)
         self.kp3d_loss = Keypoint3DLoss(loss_type='l1')
@@ -440,7 +441,7 @@ class TrainingDatasetComparison:
     
     def get_ground_truth_mesh(self, smpl_params, batch, cam_trans):
         """Generate ground truth mesh from SMPL parameters in npz file."""
-        smpl_output = self.smpl_model(**{k: v.float() for k, v in smpl_params.items()})
+        smpl_output = self.smpl_model_gt(**{k: v.float() for k, v in smpl_params.items()})
         pred_keypoints_3d = smpl_output.joints
         pred_vertices = smpl_output.vertices
         
@@ -538,7 +539,7 @@ class TrainingDatasetComparison:
 
                 # Render ground truth mesh overlay
                 gt_overlay = self.render_mesh_overlay(gt_vertices, gt_cam_trans, bedlam_img,
-                                                    gt_focal_length, img_w, img_h, self.smpl_model.faces)
+                                                    gt_focal_length, img_w, img_h, self.smpl_model_gt.faces)
 
                 # Compute training-style losses
                 # 3D keypoints loss (use first NUM_JOINTS joints + conf=1)
