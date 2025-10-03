@@ -83,7 +83,8 @@ def main():
     camera_intrinsics = data["camera_intrinsics"]
     pose = data["pose"]
     shape = data["shape"]
-
+    
+    import ipdb; ipdb.set_trace()
     # Run SMPL model
     model_output = smpl_neutral(
         betas=torch.tensor(shape).unsqueeze(0).float(),
