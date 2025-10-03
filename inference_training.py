@@ -534,10 +534,6 @@ class TrainingDatasetComparison:
                 # Create side-by-side comparison
                 comparison = np.concatenate([pred_overlay, gt_overlay], axis=1)
                 
-                # Add labels
-                cv2.putText(comparison, "Your Model", (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
-                cv2.putText(comparison, "Ground Truth", (img_w + 10, 30), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
-                
                 # Save comparison
                 img_name = Path(img_path).stem
                 output_img_folder = os.path.join(self.output_dir, dataset_name)
