@@ -24,7 +24,7 @@ root = pyrootutils.setup_root(
 
 from core.camerahmr_model import CameraHMR
 from core.configs import DATASET_FOLDERS, DATASET_FILES
-from core.constants import SMPL_MODEL_PATH, NUM_BETAS, IMAGE_SIZE, IMAGE_MEAN, IMAGE_STD, NUM_JOINTS
+from core.constants import SMPL_MODEL_PATH, NUM_BETAS, IMAGE_SIZE, IMAGE_MEAN, IMAGE_STD
 from core.utils.renderer_pyrd import Renderer
 from core.utils import recursive_to
 from core.utils.geometry import batch_rot2aa
@@ -32,9 +32,6 @@ from core.cam_model.fl_net import FLNet
 from core.constants import CAM_MODEL_CKPT
 from core.datasets.dataset_train import DatasetTrain
 from torchvision.transforms import Normalize
-from core.losses import Keypoint3DLoss, Keypoint2DLoss, VerticesLoss
-from core.utils.train_utils import perspective_projection, trans_points2d_parallel
-from core.datasets.utils import gen_trans_from_patch_cv
 import smplx 
 import trimesh
 
@@ -318,10 +315,6 @@ class TrainingDatasetComparison:
         self.cam_model = self.load_cam_model()
         self.smpl_model = smplx.SMPLLayer(model_path=SMPL_MODEL_PATH, num_betas=NUM_BETAS).to(self.device)
         self.normalize_img = Normalize(mean=IMAGE_MEAN, std=IMAGE_STD)
-        # Loss modules (mirror training)
-        self.kp3d_loss = Keypoint3DLoss(loss_type='l1')
-        self.kp2d_loss = Keypoint2DLoss(loss_type='l1')
-        self.verts_loss = VerticesLoss(loss_type='l1')
         
         # Define BEDLAM original image paths
         self.bedlam_original_paths = {
@@ -528,63 +521,23 @@ class TrainingDatasetComparison:
                 pred_overlay = self.render_mesh_overlay(pred_vertices, pred_cam_trans, training_img, 
                                                       focal_length, img_w, img_h, self.smpl_model.faces)
                 
-                # Prepare ground truth mesh using SMPL GT params
-                converted_gt_params = self.convert_gt_smpl_params(smpl_params)
-                gt_out = self.smpl_model(**{k: v.float() for k, v in converted_gt_params.items()})
-                gt_vertices = gt_out.vertices
-                gt_joints = gt_out.joints
-                gt_cam_trans = torch.as_tensor(smpl_params['transl'], device=self.device, dtype=pred_cam_trans.dtype)
-                gt_focal_length = float(smpl_params['f'][0])
-
+                # Get ground truth mesh output (RIGHT SIDE)
+                # Convert ground truth SMPL params to the right format
+                #converted_gt_params = self.convert_gt_smpl_params(smpl_params)
+                #gt_cam_trans = smpl_params['transl']
+                #gt_focal_length = smpl_params['f']
+              
+                #gt_vertices, gt_joints, gt_cam_trans = self.get_ground_truth_mesh(converted_gt_params, batch, gt_cam_trans)
+                
                 # Render ground truth mesh overlay
-                gt_overlay = self.render_mesh_overlay(gt_vertices, gt_cam_trans, bedlam_img,
-                                                    gt_focal_length, img_w, img_h, self.smpl_model.faces)
-
-                # Compute training-style losses
-                # 3D keypoints loss (use first NUM_JOINTS joints + conf=1)
-                ones_conf = torch.ones((1, NUM_JOINTS, 1), device=self.device, dtype=pred_joints.dtype)
-                gt_kp3d_for_loss = torch.cat((gt_joints[:, :NUM_JOINTS, :], ones_conf), dim=-1)
-                loss_kp3d = self.kp3d_loss(pred_joints[:, :NUM_JOINTS, :], gt_kp3d_for_loss, pelvis_id=25+14)
-
-                # Vertices loss
-                loss_verts = self.verts_loss(pred_vertices, gt_vertices)
-
-                # 2D cropped keypoints loss
-                # Project predicted and GT joints to 2D
-                K = batch['cam_int']  # [1,3,3]
-                I = torch.eye(3, device=self.device).unsqueeze(0)
-                pred_kp2d = perspective_projection(
-                    pred_joints,
-                    rotation=I,
-                    translation=pred_cam_trans,
-                    cam_intrinsics=K,
-                )
-                gt_kp2d = perspective_projection(
-                    gt_joints,
-                    rotation=I,
-                    translation=gt_cam_trans,
-                    cam_intrinsics=K,
-                )
-
-                # Build crop transform identical to Dataset cropping
-                bbox_size = float(batch['box_size'][0])
-                c_x = float(batch['box_center'][0, 0])
-                c_y = float(batch['box_center'][0, 1])
-                trans_2x3 = gen_trans_from_patch_cv(c_x, c_y, bbox_size, bbox_size, IMAGE_SIZE, IMAGE_SIZE, 1.0, 0)
-                trans_3x3 = np.eye(3, dtype=np.float64)
-                trans_3x3[:2, :] = trans_2x3
-                trans_tensor = torch.from_numpy(trans_3x3).to(self.device).unsqueeze(0)
-
-                pred_kp2d_crop = trans_points2d_parallel(pred_kp2d, trans_tensor) / IMAGE_SIZE - 0.5
-                gt_kp2d_crop = trans_points2d_parallel(gt_kp2d, trans_tensor) / IMAGE_SIZE - 0.5
-                # Attach confidence 1.0 to GT 2D
-                gt_kp2d_crop_conf = torch.cat([gt_kp2d_crop, torch.ones((1, gt_kp2d_crop.shape[1], 1), device=self.device, dtype=gt_kp2d_crop.dtype)], dim=-1)
-                loss_kp2d_crop = self.kp2d_loss(pred_kp2d_crop, gt_kp2d_crop_conf)
+                #gt_overlay = self.render_mesh_overlay(gt_vertices, gt_cam_trans, bedlam_img,
+                #                                    gt_focal_length, img_w, img_h, self.smpl_model.faces)
+                
+                gt_overlay = self.render_mesh_overlay(pred_vertices, pred_cam_trans, bedlam_img,
+                                                    focal_length, img_w, img_h, self.smpl_model.faces)
             
-                # Create side-by-side comparison and overlay loss values
+                # Create side-by-side comparison
                 comparison = np.concatenate([pred_overlay, gt_overlay], axis=1)
-                txt = f"kp3d: {loss_kp3d.item():.3f}  kp2d_crop: {loss_kp2d_crop.item():.3f}  verts: {loss_verts.item():.3f}"
-                cv2.putText(comparison, txt, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2, cv2.LINE_AA)
                 
                 # Save comparison
                 img_name = Path(img_path).stem
