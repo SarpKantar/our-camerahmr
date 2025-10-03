@@ -531,7 +531,7 @@ class TrainingDatasetComparison:
                 
                 # Prepare ground truth mesh using SMPL GT params
                 converted_gt_params = self.convert_gt_smpl_params(smpl_params)
-                gt_out = self.smpl_model(**{k: v.float() for k, v in converted_gt_params.items()})
+                gt_out = self.smpl_model_gt(**{k: v.float() for k, v in converted_gt_params.items()})
                 gt_vertices = gt_out.vertices
                 gt_joints = gt_out.joints
                 gt_cam_trans = torch.as_tensor(smpl_params['transl'], device=self.device, dtype=pred_cam_trans.dtype)
