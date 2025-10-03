@@ -530,7 +530,7 @@ class TrainingDatasetComparison:
                 gt_vertices, gt_joints, gt_cam_trans = self.get_ground_truth_mesh(converted_gt_params, batch, gt_cam_trans)
                 
                 # Render ground truth mesh overlay
-                gt_overlay = self.render_mesh_overlay(gt_vertices, gt_cam_trans, bedlam_img,
+                gt_overlay = self.render_mesh_overlay(gt_vertices, pred_cam_trans, bedlam_img,
                                                     focal_length, img_w, img_h, self.smpl_model.faces)
                 
                 # Create side-by-side comparison
