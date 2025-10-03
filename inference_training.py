@@ -294,7 +294,6 @@ class TrainingDatasetInference:
         print(f"\nCompleted processing all training datasets!")
         print(f"Results saved in: {self.output_dir}")
 
-
 class TrainingDatasetComparison:
     def __init__(self, checkpoint_path: str, output_dir: str):
         """
@@ -346,6 +345,32 @@ class TrainingDatasetComparison:
         model.load_state_dict(checkpoint)
         model.eval()
         return model
+    
+    def convert_gt_smpl_params(self, gt_smpl_params):
+        """Convert ground truth SMPL parameters to match model output format."""
+        from core.utils.geometry import aa_to_rotmat
+        
+        # Convert global_orient from axis-angle to rotation matrix
+        gt_global_orient_aa = torch.from_numpy(gt_smpl_params['global_orient']).to(self.device)
+        gt_global_orient_rotmat = aa_to_rotmat(gt_global_orient_aa.view(-1, 3)).view(1, 1, 3, 3)
+        
+        # Convert body_pose from axis-angle to rotation matrix
+        gt_body_pose_aa = torch.from_numpy(gt_smpl_params['body_pose']).to(self.device)
+        gt_body_pose_rotmat = aa_to_rotmat(gt_body_pose_aa.view(-1, 3)).view(1, 23, 3, 3)
+        
+        # Handle betas - take only first 10 parameters if GT has 11
+        gt_betas = torch.from_numpy(gt_smpl_params['betas']).to(self.device)
+        if gt_betas.shape[-1] == 11:
+            gt_betas = gt_betas[:, :10]  # Take only first 10 shape parameters
+        gt_betas = gt_betas.view(1, 10)  # Reshape to match model output
+        
+        converted_params = {
+            'global_orient': gt_global_orient_rotmat,
+            'body_pose': gt_body_pose_rotmat,
+            'betas': gt_betas
+        }
+        
+        return converted_params
     
     def get_cam_intrinsics(self, img):
         """Estimate camera intrinsics from image using the FLNet model."""
@@ -411,14 +436,8 @@ class TrainingDatasetComparison:
         smpl_output = self.smpl_model(**{k: v.float() for k, v in smpl_params.items()})
         pred_keypoints_3d = smpl_output.joints
         pred_vertices = smpl_output.vertices
-        
-        # Use the same camera transformation as the predicted mesh for fair comparison
-        img_h, img_w = batch['img_size'][0]
-        # For ground truth, we'll use the same camera setup
-        cam_trans = torch.zeros_like(batch['box_center'])
-        cam_trans[:, 2] = 2.0  # Fixed depth for ground truth
-        
-        return pred_vertices, pred_keypoints_3d, cam_trans
+
+        return pred_vertices, pred_keypoints_3d
     
     def render_mesh_overlay(self, vertices, cam_trans, img, focal_length, img_w, img_h, faces):
         """Render mesh overlay on image."""
@@ -476,7 +495,10 @@ class TrainingDatasetComparison:
             if bedlam_img is None:
                 print(f"Warning: Could not load BEDLAM image {bedlam_img_path}")
                 return False
-            import ipdb; ipdb.set_trace()
+            
+            if "closeup" in dataset_name:
+                bedlam_img = cv2.rotate(bedlam_img, cv2.ROTATE_90_CLOCKWISE)
+            
             # Process with your trained model (LEFT SIDE)
             from core.datasets.dataset import Dataset
             dataset = Dataset(training_img, center.reshape(1, -1), np.array([scale]), cam_int, False, img_path)
@@ -499,19 +521,12 @@ class TrainingDatasetComparison:
                 
                 # Get ground truth mesh output (RIGHT SIDE)
                 # Convert ground truth SMPL params to the right format
-                gt_smpl_params = {
-                    'global_orient': torch.from_numpy(smpl_params['global_orient']).unsqueeze(0).to(self.device),
-                    'body_pose': torch.from_numpy(smpl_params['body_pose']).unsqueeze(0).to(self.device),
-                    'betas': torch.from_numpy(smpl_params['betas']).unsqueeze(0).to(self.device)
-                }
-                
-                gt_vertices, gt_joints, gt_cam_trans = self.get_ground_truth_mesh(gt_smpl_params, batch)
-                
-                # Resize BEDLAM image to match training image size for fair comparison
-                bedlam_img_resized = cv2.resize(bedlam_img, (img_w, img_h))
+                converted_gt_params = self.convert_gt_smpl_params(smpl_params)
+                gt_cam_trans = smpl_params['trans_cam']
+                gt_vertices, gt_joints = self.get_ground_truth_mesh(converted_gt_params, batch)
                 
                 # Render ground truth mesh overlay
-                gt_overlay = self.render_mesh_overlay(gt_vertices, gt_cam_trans, bedlam_img_resized,
+                gt_overlay = self.render_mesh_overlay(gt_vertices, gt_cam_trans, bedlam_img,
                                                     focal_length, img_w, img_h, self.smpl_model.faces)
                 
                 # Create side-by-side comparison
@@ -598,7 +613,8 @@ class TrainingDatasetComparison:
             gt_params = {
                 'global_orient': gt_smpl_params['global_orient'][idx:idx+1],
                 'body_pose': gt_smpl_params['body_pose'][idx:idx+1],
-                'betas': gt_smpl_params['betas'][idx:idx+1]
+                'betas': gt_smpl_params['betas'][idx:idx+1],
+                'cam_trans': gt_smpl_params['cam_trans'][idx:idx+1],
             }
             
             # Estimate camera intrinsics
