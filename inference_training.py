@@ -446,7 +446,7 @@ class TrainingDatasetComparison:
         """Render mesh overlay on image."""
         from core.utils.renderer_pyrd import Renderer
         
-        pred_vertices_array = (vertices + cam_trans.unsqueeze(1)).detach().cpu().numpy()
+        pred_vertices_array = (vertices).detach().cpu().numpy()
         renderer = Renderer(
             focal_length=focal_length, 
             img_w=img_w, 
