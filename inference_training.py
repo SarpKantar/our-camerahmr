@@ -431,13 +431,15 @@ class TrainingDatasetComparison:
         )
         return pred_vertices, pred_keypoints_3d, cam_trans
     
-    def get_ground_truth_mesh(self, smpl_params, batch):
+    def get_ground_truth_mesh(self, smpl_params, batch, cam_trans):
         """Generate ground truth mesh from SMPL parameters in npz file."""
         smpl_output = self.smpl_model(**{k: v.float() for k, v in smpl_params.items()})
         pred_keypoints_3d = smpl_output.joints
         pred_vertices = smpl_output.vertices
+        
+        gt_cam_trans = torch.from_numpy(cam_trans).to(self.device).float()
 
-        return pred_vertices, pred_keypoints_3d
+        return pred_vertices, pred_keypoints_3d, gt_cam_trans
     
     def render_mesh_overlay(self, vertices, cam_trans, img, focal_length, img_w, img_h, faces):
         """Render mesh overlay on image."""
@@ -523,7 +525,7 @@ class TrainingDatasetComparison:
                 # Convert ground truth SMPL params to the right format
                 converted_gt_params = self.convert_gt_smpl_params(smpl_params)
                 gt_cam_trans = smpl_params['cam_trans']
-                gt_vertices, gt_joints = self.get_ground_truth_mesh(converted_gt_params, batch)
+                gt_vertices, gt_joints, gt_cam_trans = self.get_ground_truth_mesh(converted_gt_params, batch, gt_cam_trans)
                 
                 # Render ground truth mesh overlay
                 gt_overlay = self.render_mesh_overlay(gt_vertices, gt_cam_trans, bedlam_img,
