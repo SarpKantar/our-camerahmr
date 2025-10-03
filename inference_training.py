@@ -179,22 +179,43 @@ class TrainingDatasetInference:
                 
                 overlay_fname = os.path.join(output_img_folder, f'{img_name}_{img_idx:06d}_overlay.jpg')
 
-                # Render overlay
+                # Render overlay using the original CameraHMR approach
                 img_h, img_w = batch['img_size'][0]
                 focal_length = (focal_length_[0], focal_length_[0])
                 pred_vertices_array = (output_vertices + output_cam_trans.unsqueeze(1)).detach().cpu().numpy()
                 
-                renderer = Renderer(
-                    focal_length=focal_length[0], 
-                    img_w=img_w, 
-                    img_h=img_h, 
-                    faces=self.smpl_model.faces, 
-                    same_mesh_color=True
+                # Use the original CameraHMR rendering function
+                from core.utils.renderer_cam import render_overlay_image
+                
+                # Convert image to float32 and normalize to [0,1] if needed
+                img_for_render = img_cv2.copy().astype(np.float32)
+                if np.max(img_for_render) > 1.0:
+                    img_for_render = img_for_render / 255.0
+                
+                # Use the original render function with proper parameters
+                front_view = render_overlay_image(
+                    image=img_for_render,
+                    camera_translation=output_cam_trans[0].cpu().numpy(),
+                    vertices=pred_vertices_array[0],
+                    camera_rotation=None,  # No rotation needed for front view
+                    focal_length=focal_length,
+                    camera_center=(img_w/2, img_h/2),
+                    mesh_color='pinkish',  # Good visible color from the original
+                    alpha=1.0,
+                    faces=self.smpl_model.faces,
+                    sideview_angle=0,
+                    mesh_filename=None,
+                    add_ground_plane=False,
+                    correct_ori=True,
                 )
                 
-                front_view = renderer.render_front_view(pred_vertices_array, bg_img_rgb=img_cv2.copy())
+                # Convert back to uint8 for saving
+                if np.max(front_view) <= 1.0:
+                    front_view = (front_view * 255).astype(np.uint8)
+                else:
+                    front_view = front_view.astype(np.uint8)
+                
                 cv2.imwrite(overlay_fname, front_view)
-                renderer.delete()
 
                 return True
                 
