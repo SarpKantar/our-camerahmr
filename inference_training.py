@@ -575,6 +575,7 @@ class TrainingDatasetComparison:
         
         # Load dataset
         data = np.load(npz_file, allow_pickle=True)
+        import ipdb; ipdb.set_trace()
         img_names = data['imgname']
         centers = data['center']
         scales = data['scale']
