@@ -86,6 +86,8 @@ def main():
     pose = data["pose"]
     shape = data["shape"]
     
+    translations = -translations 
+    
     # Run SMPL model
     model_output = smpl_neutral(
         betas=torch.tensor(shape[:10]).unsqueeze(0).float(),
