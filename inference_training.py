@@ -205,7 +205,7 @@ class TrainingDatasetInference:
                 )
                 
                 front_view = renderer.render_front_view(pred_vertices_array, bg_img_rgb=img_cv2.copy())
-                
+                import ipdb; ipdb.set_trace()
                 # Overlay losses on image if available
                 if losses is not None:
                     front_view = self.overlay_losses_on_image(front_view, losses)
