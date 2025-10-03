@@ -317,7 +317,6 @@ class TrainingDatasetComparison:
         self.model = self.load_model()
         self.cam_model = self.load_cam_model()
         self.smpl_model = smplx.SMPLLayer(model_path=SMPL_MODEL_PATH, num_betas=NUM_BETAS).to(self.device)
-        self.smpl_model_gt = smplx.SMPL(model_path=SMPL_MODEL_PATH, num_betas=NUM_BETAS).to(self.device)
         self.normalize_img = Normalize(mean=IMAGE_MEAN, std=IMAGE_STD)
         # Loss modules (mirror training)
         self.kp3d_loss = Keypoint3DLoss(loss_type='l1')
@@ -441,7 +440,7 @@ class TrainingDatasetComparison:
     
     def get_ground_truth_mesh(self, smpl_params, batch, cam_trans):
         """Generate ground truth mesh from SMPL parameters in npz file."""
-        smpl_output = self.smpl_model_gt(**{k: v.float() for k, v in smpl_params.items()})
+        smpl_output = self.smpl_model(**{k: v.float() for k, v in smpl_params.items()})
         pred_keypoints_3d = smpl_output.joints
         pred_vertices = smpl_output.vertices
         
@@ -531,7 +530,7 @@ class TrainingDatasetComparison:
                 
                 # Prepare ground truth mesh using SMPL GT params
                 converted_gt_params = self.convert_gt_smpl_params(smpl_params)
-                gt_out = self.smpl_model_gt(**{k: v.float() for k, v in converted_gt_params.items()})
+                gt_out = self.smpl_model(**{k: v.float() for k, v in converted_gt_params.items()})
                 gt_vertices = gt_out.vertices
                 gt_joints = gt_out.joints
                 gt_cam_trans = torch.as_tensor(smpl_params['transl'], device=self.device, dtype=pred_cam_trans.dtype)
@@ -539,7 +538,7 @@ class TrainingDatasetComparison:
 
                 # Render ground truth mesh overlay
                 gt_overlay = self.render_mesh_overlay(gt_vertices, gt_cam_trans, bedlam_img,
-                                                    gt_focal_length, img_w, img_h, self.smpl_model_gt.faces)
+                                                    gt_focal_length, img_w, img_h, self.smpl_model.faces)
 
                 # Compute training-style losses
                 # 3D keypoints loss (use first NUM_JOINTS joints + conf=1)
