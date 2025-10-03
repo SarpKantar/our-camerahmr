@@ -608,7 +608,7 @@ class TrainingDatasetComparison:
             
             center = centers[idx]
             scale = scales[idx]
-            
+            import ipdb; ipdb.set_trace()
             # Get ground truth SMPL params for this image
             gt_params = {
                 'global_orient': gt_smpl_params['global_orient'][idx:idx+1],
