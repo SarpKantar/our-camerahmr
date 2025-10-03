@@ -525,7 +525,7 @@ class TrainingDatasetComparison:
                 # Get ground truth mesh output (RIGHT SIDE)
                 # Convert ground truth SMPL params to the right format
                 converted_gt_params = self.convert_gt_smpl_params(smpl_params)
-                gt_cam_trans = smpl_params['cam_trans']
+                gt_cam_trans = smpl_params['transl']
                 gt_focal_length = smpl_params['f']
               
                 gt_vertices, gt_joints, gt_cam_trans = self.get_ground_truth_mesh(converted_gt_params, batch, gt_cam_trans)
@@ -619,7 +619,7 @@ class TrainingDatasetComparison:
                 'global_orient': gt_smpl_params['global_orient'][idx:idx+1],
                 'body_pose': gt_smpl_params['body_pose'][idx:idx+1],
                 'betas': gt_smpl_params['betas'][idx:idx+1],
-                'cam_trans': gt_smpl_params['cam_trans'][idx:idx+1],
+                'transl': gt_smpl_params['cam_trans'][idx:idx+1],
                 'f': gt_smpl_params['f'][idx:idx+1]
             }
             
