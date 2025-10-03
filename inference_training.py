@@ -136,20 +136,9 @@ class TrainingDatasetInference:
         return pred_vertices, pred_keypoints_3d, cam_trans
     
     def process_single_image(self, img_path: str, center: np.ndarray, scale: float, cam_int: np.ndarray, 
-                           dataset_name: str, img_idx: int) -> bool:
+                           dataset_name: str, img_idx: int, gt_smpl_params: dict = None) -> bool:
         """
-        Process a single image and generate mesh overlay.
-        
-        Args:
-            img_path: Path to the image
-            center: Bounding box center
-            scale: Bounding box scale
-            cam_int: Camera intrinsics
-            dataset_name: Name of the dataset
-            img_idx: Index of the image
-            
-        Returns:
-            bool: True if successful, False otherwise
+        Process a single image and generate mesh overlay with loss information.
         """
         try:
             # Load image
@@ -172,6 +161,29 @@ class TrainingDatasetInference:
                 # Get mesh output
                 output_vertices, output_joints, output_cam_trans = self.get_output_mesh(out_smpl_params, out_cam, batch)
 
+                # Calculate losses if ground truth is provided
+                losses = None
+                if gt_smpl_params is not None:
+                    # Create output dict similar to training
+                    output = {
+                        'pred_smpl_params': out_smpl_params,
+                        'pred_keypoints_3d': output_joints,
+                        'pred_vertices': output_vertices
+                    }
+                    
+                    # Add ground truth to batch
+                    batch['gt_vertices'] = self.smpl_model(**{k: v.float() for k, v in gt_smpl_params.items()}).vertices
+                    
+                    losses = self.calculate_inference_losses(batch, output, gt_smpl_params)
+                    print(f"Losses for {img_path}:")
+                    for loss_name, loss_val in losses.items():
+                        if isinstance(loss_val, dict):
+                            print(f"  {loss_name}:")
+                            for k, v in loss_val.items():
+                                print(f"    {k}: {v:.4f}")
+                        else:
+                            print(f"  {loss_name}: {loss_val:.4f}")
+
                 # Generate filenames
                 img_name = Path(img_path).stem
                 output_img_folder = os.path.join(self.output_dir, dataset_name)
@@ -179,12 +191,11 @@ class TrainingDatasetInference:
                 
                 overlay_fname = os.path.join(output_img_folder, f'{img_name}_{img_idx:06d}_overlay.jpg')
 
-                # Render overlay using the original CameraHMR approach (same as mesh_estimator.py)
+                # Render overlay using the original CameraHMR approach
                 img_h, img_w = batch['img_size'][0]
                 focal_length = (focal_length_[0], focal_length_[0])
                 pred_vertices_array = (output_vertices + output_cam_trans.unsqueeze(1)).detach().cpu().numpy()
                 
-                # Use the same Renderer class as the original demo
                 renderer = Renderer(
                     focal_length=focal_length[0], 
                     img_w=img_w, 
@@ -194,6 +205,11 @@ class TrainingDatasetInference:
                 )
                 
                 front_view = renderer.render_front_view(pred_vertices_array, bg_img_rgb=img_cv2.copy())
+                
+                # Overlay losses on image if available
+                if losses is not None:
+                    front_view = self.overlay_losses_on_image(front_view, losses)
+                
                 cv2.imwrite(overlay_fname, front_view)
                 renderer.delete()
 
@@ -204,13 +220,7 @@ class TrainingDatasetInference:
             return False
     
     def process_dataset(self, dataset_name: str, max_images: int = None):
-        """
-        Process all images in a specific dataset.
-        
-        Args:
-            dataset_name: Name of the dataset to process
-            max_images: Maximum number of images to process (None for all)
-        """
+        """Process all images in a specific dataset with loss calculation."""
         print(f"\nProcessing dataset: {dataset_name}")
         
         # Get dataset paths
@@ -236,6 +246,16 @@ class TrainingDatasetInference:
         centers = data['center']
         scales = data['scale']
         
+        # Load ground truth SMPL parameters for loss calculation
+        gt_smpl_params = None
+        if 'pose_cam' in data and 'shape' in data:
+            gt_smpl_params = {
+                'global_orient': data['pose_cam'][:, :3],
+                'body_pose': data['pose_cam'][:, 3:],
+                'betas': data['shape']
+            }
+            print(f"Found ground truth SMPL parameters for loss calculation")
+        
         print(f"Found {len(img_names)} images in dataset")
         
         # Process images
@@ -253,6 +273,15 @@ class TrainingDatasetInference:
             center = centers[idx]
             scale = scales[idx]
             
+            # Get ground truth SMPL params for this image
+            gt_params = None
+            if gt_smpl_params is not None:
+                gt_params = {
+                    'global_orient': torch.from_numpy(gt_smpl_params['global_orient'][idx:idx+1]).to(self.device),
+                    'body_pose': torch.from_numpy(gt_smpl_params['body_pose'][idx:idx+1]).to(self.device),
+                    'betas': torch.from_numpy(gt_smpl_params['betas'][idx:idx+1]).to(self.device)
+                }
+            
             # Estimate camera intrinsics
             img_cv2 = cv2.imread(img_path)
             if img_cv2 is None:
@@ -260,8 +289,8 @@ class TrainingDatasetInference:
                 
             cam_int = self.get_cam_intrinsics(img_cv2)
             
-            # Process the image
-            if self.process_single_image(img_path, center, scale, cam_int, dataset_name, idx):
+            # Process the image with loss calculation
+            if self.process_single_image(img_path, center, scale, cam_int, dataset_name, idx, gt_params):
                 success_count += 1
         
         print(f"Successfully processed {success_count}/{total_images} images from {dataset_name}")
@@ -659,6 +688,90 @@ class TrainingDatasetComparison:
         
         print(f"\nCompleted processing all training dataset comparisons!")
         print(f"Results saved in: {self.output_dir}")
+
+    def calculate_inference_losses(self, batch, output, smpl_params):
+        """Calculate losses similar to training step for inference analysis."""
+        from core.losses import Keypoint3DLoss, VerticesLoss, Keypoint2DLoss, ParameterLoss
+        from core.utils.geometry import aa_to_rotmat
+        
+        # Initialize loss functions
+        keypoint_3d_loss = Keypoint3DLoss(loss_type='l1')
+        vertices_loss = VerticesLoss(loss_type='l1')
+        keypoint_2d_loss = Keypoint2DLoss(loss_type='l1')
+        smpl_parameter_loss = ParameterLoss()
+        
+        pred_smpl_params = output['pred_smpl_params']
+        pred_keypoints_3d = output['pred_keypoints_3d']
+        pred_vertices = output['pred_vertices']
+        
+        # Get ground truth data
+        gt_keypoints_3d = batch['keypoints_3d']
+        gt_vertices = batch['gt_vertices']
+        gt_smpl_params = smpl_params
+        
+        # Calculate 3D keypoint loss
+        loss_keypoints_3d = keypoint_3d_loss(pred_keypoints_3d, gt_keypoints_3d, pelvis_id=39)
+        
+        # Calculate vertices loss
+        loss_vertices = vertices_loss(pred_vertices, gt_vertices)
+        
+        # Calculate SMPL parameter losses
+        loss_smpl_params = {}
+        batch_size = pred_smpl_params['body_pose'].shape[0]
+        
+        for k, pred in pred_smpl_params.items():
+            if k in gt_smpl_params:
+                gt = gt_smpl_params[k].view(batch_size, -1)
+                if 'beta' not in k:
+                    gt = aa_to_rotmat(gt.reshape(-1, 3)).view(batch_size, -1, 3, 3)
+                loss_smpl_params[k] = smpl_parameter_loss(pred.reshape(batch_size, -1), gt.reshape(batch_size, -1))
+        
+        # Calculate 2D keypoint loss if available
+        loss_keypoints_2d = None
+        if 'pred_keypoints_2d' in output and 'keypoints_2d' in batch:
+            loss_keypoints_2d = keypoint_2d_loss(output['pred_keypoints_2d'], batch['keypoints_2d'])
+        
+        return {
+            'loss_keypoints_3d': loss_keypoints_3d.item(),
+            'loss_vertices': loss_vertices.item(),
+            'loss_smpl_params': {k: v.item() for k, v in loss_smpl_params.items()},
+            'loss_keypoints_2d': loss_keypoints_2d.item() if loss_keypoints_2d is not None else None
+        }
+    
+    def overlay_losses_on_image(self, img, losses):
+        """Overlay loss values on the image."""
+        # Create a copy of the image
+        img_with_losses = img.copy()
+        
+        # Define text properties
+        font = cv2.FONT_HERSHEY_SIMPLEX
+        font_scale = 0.6
+        color = (255, 255, 255)  # White text
+        thickness = 2
+        
+        # Position for text
+        y_offset = 30
+        line_height = 25
+        
+        # Add loss values
+        cv2.putText(img_with_losses, f"3D KP Loss: {losses['loss_keypoints_3d']:.3f}", 
+                   (10, y_offset), font, font_scale, color, thickness)
+        
+        cv2.putText(img_with_losses, f"Vertices Loss: {losses['loss_vertices']:.3f}", 
+                   (10, y_offset + line_height), font, font_scale, color, thickness)
+        
+        if losses['loss_keypoints_2d'] is not None:
+            cv2.putText(img_with_losses, f"2D KP Loss: {losses['loss_keypoints_2d']:.3f}", 
+                       (10, y_offset + 2*line_height), font, font_scale, color, thickness)
+        
+        # Add SMPL parameter losses
+        y_pos = y_offset + 3*line_height
+        for param_name, loss_val in losses['loss_smpl_params'].items():
+            cv2.putText(img_with_losses, f"{param_name}: {loss_val:.3f}", 
+                       (10, y_pos), font, font_scale, color, thickness)
+            y_pos += line_height
+        
+        return img_with_losses
 
 
 def main():
