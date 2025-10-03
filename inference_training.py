@@ -522,7 +522,7 @@ class TrainingDatasetComparison:
                 # Get ground truth mesh output (RIGHT SIDE)
                 # Convert ground truth SMPL params to the right format
                 converted_gt_params = self.convert_gt_smpl_params(smpl_params)
-                gt_cam_trans = smpl_params['trans_cam']
+                gt_cam_trans = smpl_params['cam_trans']
                 gt_vertices, gt_joints = self.get_ground_truth_mesh(converted_gt_params, batch)
                 
                 # Render ground truth mesh overlay
