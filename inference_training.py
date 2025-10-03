@@ -531,6 +531,8 @@ class TrainingDatasetComparison:
                 gt_overlay = self.render_mesh_overlay(gt_vertices, gt_cam_trans, bedlam_img,
                                                     focal_length, img_w, img_h, self.smpl_model.faces)
                 
+                import ipdb; ipdb.set_trace()
+                
                 # Create side-by-side comparison
                 comparison = np.concatenate([pred_overlay, gt_overlay], axis=1)
                 
