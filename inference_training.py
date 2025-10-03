@@ -502,8 +502,6 @@ class TrainingDatasetComparison:
             if "closeup" in dataset_name:
                 bedlam_img = cv2.rotate(bedlam_img, cv2.ROTATE_90_CLOCKWISE)
             
-            import ipdb; ipdb.set_trace()
-            
             # Process with your trained model (LEFT SIDE)
             from core.datasets.dataset import Dataset
             dataset = Dataset(training_img, center.reshape(1, -1), np.array([scale]), cam_int, False, img_path)
@@ -536,6 +534,7 @@ class TrainingDatasetComparison:
                 gt_overlay = self.render_mesh_overlay(gt_vertices, gt_cam_trans, bedlam_img,
                                                     gt_focal_length, img_w, img_h, self.smpl_model.faces)
                 
+                import ipdb; ipdb.set_trace()
                 # Create side-by-side comparison
                 comparison = np.concatenate([pred_overlay, gt_overlay], axis=1)
                 
@@ -582,6 +581,7 @@ class TrainingDatasetComparison:
         centers = data['center']
         scales = data['scale']
         
+        import ipdb; ipdb.set_trace()
         # Load ground truth SMPL parameters if available
         gt_smpl_params = None
         if 'pose_cam' in data and 'shape' in data:
