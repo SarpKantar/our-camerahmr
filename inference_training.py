@@ -476,7 +476,7 @@ class TrainingDatasetComparison:
             if bedlam_img is None:
                 print(f"Warning: Could not load BEDLAM image {bedlam_img_path}")
                 return False
-            
+            import ipdb; ipdb.set_trace()
             # Process with your trained model (LEFT SIDE)
             from core.datasets.dataset import Dataset
             dataset = Dataset(training_img, center.reshape(1, -1), np.array([scale]), cam_int, False, img_path)
