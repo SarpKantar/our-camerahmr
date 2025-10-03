@@ -205,7 +205,7 @@ class TrainingDatasetInference:
                 )
                 
                 front_view = renderer.render_front_view(pred_vertices_array, bg_img_rgb=img_cv2.copy())
-                import ipdb; ipdb.set_trace()
+                
                 # Overlay losses on image if available
                 if losses is not None:
                     front_view = self.overlay_losses_on_image(front_view, losses)
@@ -334,7 +334,7 @@ class TrainingDatasetComparison:
         """
         self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
         self.checkpoint_path = checkpoint_path
-        self.output_dir = output_dir
+        self.output_dir = Path(output_dir) # Use Path for easier file operations
         
         # Create output directory
         os.makedirs(output_dir, exist_ok=True)
@@ -501,11 +501,28 @@ class TrainingDatasetComparison:
                 return bedlam_img_path
         return None
     
+    def get_bedlam_image_path(self, img_path, dataset_name):
+        """Find the corresponding original BEDLAM image path."""
+        # Extract sequence and frame information from img_path
+        # Format: data/training-images/BEDLAM_30fps/.../seq_number/seq_number_frame_number.png
+        bedlam_path = self.bedlam_original_paths.get(dataset_name)
+        if bedlam_path:
+            # Remove the leading 'data/' from img_path
+            img_path_relative = os.path.relpath(img_path, DATASET_FOLDERS[dataset_name])
+            # Extract seq_number and frame_number
+            parts = img_path_relative.split(os.sep)
+            if len(parts) >= 4: # data/training-images/BEDLAM_30fps/seq_number/seq_number_frame_number.png
+                seq_dir = parts[-3]
+                frame_file = parts[-1]
+                bedlam_img_path = os.path.join(bedlam_path, seq_dir, frame_file)
+                return bedlam_img_path
+        return None
+    
     def create_side_by_side_comparison(self, img_path: str, center: np.ndarray, scale: float, 
                                      cam_int: np.ndarray, smpl_params: dict, dataset_name: str, 
                                      img_idx: int) -> bool:
         """
-        Create side-by-side comparison between predicted and ground truth mesh overlays.
+        Create side-by-side comparison between predicted and ground truth mesh overlays with loss information.
         """
         try:
             # Load training image
@@ -513,74 +530,168 @@ class TrainingDatasetComparison:
             if training_img is None:
                 print(f"Warning: Could not load training image {img_path}")
                 return False
+            training_img = cv2.cvtColor(training_img, cv2.COLOR_BGR2RGB)
             
-            # Find corresponding BEDLAM original image
-            img_name = os.path.relpath(img_path, DATASET_FOLDERS[dataset_name])
-            bedlam_img_path = self.find_corresponding_bedlam_image(img_name, dataset_name)
-            
-            if bedlam_img_path is None or not os.path.exists(bedlam_img_path):
-                print(f"Warning: Could not find corresponding BEDLAM image for {img_name}")
+            # Load corresponding BEDLAM image
+            bedlam_img_path = self.get_bedlam_image_path(img_path, dataset_name)
+            if bedlam_img_path is None:
+                print(f"Warning: Could not find BEDLAM image for {img_path}")
                 return False
-            
+                
             bedlam_img = cv2.imread(bedlam_img_path)
             if bedlam_img is None:
                 print(f"Warning: Could not load BEDLAM image {bedlam_img_path}")
                 return False
+            bedlam_img = cv2.cvtColor(bedlam_img, cv2.COLOR_BGR2RGB)
             
-            if "closeup" in dataset_name:
+            # Rotate BEDLAM image if it's a closeup scene
+            if 'closeup' in dataset_name.lower():
                 bedlam_img = cv2.rotate(bedlam_img, cv2.ROTATE_90_CLOCKWISE)
             
-            # Process with your trained model (LEFT SIDE)
-            from core.datasets.dataset import Dataset
-            dataset = Dataset(training_img, center.reshape(1, -1), np.array([scale]), cam_int, False, img_path)
-            dataloader = torch.utils.data.DataLoader(dataset, batch_size=1, shuffle=False, num_workers=0)
-
-            for batch in dataloader:
-                batch = recursive_to(batch, self.device)
-                
-                with torch.no_grad():
-                    out_smpl_params, out_cam, focal_length_ = self.model(batch)
-
-                # Get predicted mesh output
-                pred_vertices, pred_joints, pred_cam_trans = self.get_output_mesh(out_smpl_params, out_cam, batch)
-                
-                # Render predicted mesh overlay
-                img_h, img_w = batch['img_size'][0]
-                focal_length = focal_length_[0].item()
-                pred_overlay = self.render_mesh_overlay(pred_vertices, pred_cam_trans, training_img, 
-                                                      focal_length, img_w, img_h, self.smpl_model.faces)
-                
-                # Get ground truth mesh output (RIGHT SIDE)
-                # Convert ground truth SMPL params to the right format
-                #converted_gt_params = self.convert_gt_smpl_params(smpl_params)
-                #gt_cam_trans = smpl_params['transl']
-                #gt_focal_length = smpl_params['f']
-              
-                #gt_vertices, gt_joints, gt_cam_trans = self.get_ground_truth_mesh(converted_gt_params, batch, gt_cam_trans)
-                
-                # Render ground truth mesh overlay
-                #gt_overlay = self.render_mesh_overlay(gt_vertices, gt_cam_trans, bedlam_img,
-                #                                    gt_focal_length, img_w, img_h, self.smpl_model.faces)
-                
-                gt_overlay = self.render_mesh_overlay(pred_vertices, pred_cam_trans, bedlam_img,
-                                                    focal_length, img_w, img_h, self.smpl_model.faces)
+            # Get model prediction
+            batch = self.prepare_batch(img_path, center, scale, cam_int)
+            with torch.no_grad():
+                output = self.model(batch)
+                out_smpl_params, out_cam, focal_length_ = output['pred_smpl_params'], output['pred_cam'], output['focal_length']
             
-                # Create side-by-side comparison
-                comparison = np.concatenate([pred_overlay, gt_overlay], axis=1)
-                
-                # Save comparison
-                img_name = Path(img_path).stem
-                output_img_folder = os.path.join(self.output_dir, dataset_name)
-                os.makedirs(output_img_folder, exist_ok=True)
-                
-                comparison_fname = os.path.join(output_img_folder, f'{img_name}_{img_idx:06d}_comparison.jpg')
-                cv2.imwrite(comparison_fname, comparison)
-                
-                return True
-                
+            # Get predicted mesh
+            pred_vertices, pred_joints, pred_cam_trans = self.get_output_mesh(out_smpl_params, out_cam, focal_length_, batch)
+            
+            # Convert GT SMPL parameters and get GT mesh
+            converted_gt_params = self.convert_gt_smpl_params(smpl_params)
+            gt_vertices, gt_joints, gt_cam_trans = self.get_ground_truth_mesh(converted_gt_params, batch, smpl_params['trans_cam'])
+            
+            # Calculate losses
+            losses = self.calculate_comparison_losses(batch, output, smpl_params, converted_gt_params)
+            
+            # Render mesh overlays
+            img_h, img_w = batch['img_size'][0]
+            focal_length = focal_length_[0].item()
+            gt_focal_length = cam_int[0, 0]
+            
+            # Render predicted mesh overlay
+            pred_overlay = self.render_mesh_overlay(pred_vertices, pred_cam_trans, training_img, 
+                                                  focal_length, img_w, img_h, self.smpl_model.faces)
+            
+            # Render GT mesh overlay on BEDLAM image
+            gt_overlay = self.render_mesh_overlay(gt_vertices, gt_cam_trans, bedlam_img, 
+                                                gt_focal_length, img_w, img_h, self.smpl_model.faces)
+            
+            # Add loss information as text overlay
+            pred_overlay = self.add_loss_text_overlay(pred_overlay, losses, is_prediction=True)
+            gt_overlay = self.add_loss_text_overlay(gt_overlay, losses, is_prediction=False)
+            
+            # Create side-by-side comparison
+            comparison_img = np.concatenate([pred_overlay, gt_overlay], axis=1)
+            
+            # Save comparison
+            output_path = self.output_dir / f"{dataset_name}_comparison_{img_idx:06d}.jpg"
+            cv2.imwrite(str(output_path), cv2.cvtColor(comparison_img, cv2.COLOR_RGB2BGR))
+            
+            return True
+            
         except Exception as e:
-            print(f"Error processing {img_path}: {str(e)}")
+            print(f"Error creating comparison for {img_path}: {e}")
             return False
+    
+    def calculate_comparison_losses(self, batch, output, gt_smpl_params, converted_gt_params):
+        """Calculate losses between predicted and ground truth for comparison."""
+        from core.losses import Keypoint3DLoss, VerticesLoss, Keypoint2DLoss, ParameterLoss
+        from core.utils.geometry import aa_to_rotmat
+        
+        # Initialize loss functions
+        keypoint_3d_loss = Keypoint3DLoss(loss_type='l1')
+        vertices_loss = VerticesLoss(loss_type='l1')
+        keypoint_2d_loss = Keypoint2DLoss(loss_type='l1')
+        smpl_parameter_loss = ParameterLoss()
+        
+        # Get predicted outputs
+        pred_smpl_params = output['pred_smpl_params']
+        pred_cam = output['pred_cam']
+        focal_length = output['focal_length']
+        
+        # Get predicted mesh
+        pred_vertices, pred_joints, pred_cam_trans = self.get_output_mesh(pred_smpl_params, pred_cam, focal_length, batch)
+        
+        # Get ground truth mesh
+        gt_vertices, gt_joints, gt_cam_trans = self.get_ground_truth_mesh(converted_gt_params, batch, gt_smpl_params['trans_cam'])
+        
+        # Calculate 3D keypoint loss
+        kp3d_loss = keypoint_3d_loss(pred_joints, gt_joints)
+        
+        # Calculate vertices loss
+        vert_loss = vertices_loss(pred_vertices, gt_vertices)
+        
+        # Calculate 2D keypoint loss (projected)
+        pred_kp2d = self.project_keypoints(pred_joints, pred_cam_trans, focal_length, batch['img_size'][0])
+        gt_kp2d = self.project_keypoints(gt_joints, gt_cam_trans, gt_smpl_params['cam_int'][0, 0], batch['img_size'][0])
+        kp2d_loss = keypoint_2d_loss(pred_kp2d, gt_kp2d)
+        
+        # Calculate SMPL parameter loss
+        smpl_loss = smpl_parameter_loss(pred_smpl_params, converted_gt_params)
+        
+        return {
+            'kp3d_loss': kp3d_loss.item(),
+            'vertices_loss': vert_loss.item(),
+            'kp2d_loss': kp2d_loss.item(),
+            'smpl_loss': smpl_loss.item()
+        }
+    
+    def project_keypoints(self, joints, cam_trans, focal_length, img_size):
+        """Project 3D keypoints to 2D."""
+        img_h, img_w = img_size
+        
+        # Add camera translation to joints
+        joints_cam = joints + cam_trans.unsqueeze(1)
+        
+        # Project to 2D
+        x_2d = (joints_cam[:, :, 0] * focal_length / joints_cam[:, :, 2]) + img_w / 2
+        y_2d = (joints_cam[:, :, 1] * focal_length / joints_cam[:, :, 2]) + img_h / 2
+        
+        return torch.stack([x_2d, y_2d], dim=-1)
+    
+    def add_loss_text_overlay(self, img, losses, is_prediction=True):
+        """Add loss information as text overlay on the image."""
+        img_with_text = img.copy()
+        
+        # Choose text color and position
+        text_color = (255, 255, 255)  # White text
+        bg_color = (0, 0, 0)  # Black background
+        font = cv2.FONT_HERSHEY_SIMPLEX
+        font_scale = 0.6
+        thickness = 2
+        
+        # Text position
+        x_pos = 10
+        y_pos = 30
+        line_height = 25
+        
+        # Add title
+        title = "PREDICTED" if is_prediction else "GROUND TRUTH"
+        cv2.rectangle(img_with_text, (x_pos-5, y_pos-20), (x_pos+200, y_pos+5), bg_color, -1)
+        cv2.putText(img_with_text, title, (x_pos, y_pos), font, font_scale, text_color, thickness)
+        
+        # Add loss values
+        if is_prediction:
+            y_pos += line_height
+            cv2.rectangle(img_with_text, (x_pos-5, y_pos-20), (x_pos+250, y_pos+80), bg_color, -1)
+            
+            cv2.putText(img_with_text, f"3D KP Loss: {losses['kp3d_loss']:.3f}", 
+                       (x_pos, y_pos), font, font_scale, text_color, thickness)
+            y_pos += line_height
+            
+            cv2.putText(img_with_text, f"Vertices Loss: {losses['vertices_loss']:.3f}", 
+                       (x_pos, y_pos), font, font_scale, text_color, thickness)
+            y_pos += line_height
+            
+            cv2.putText(img_with_text, f"2D KP Loss: {losses['kp2d_loss']:.3f}", 
+                       (x_pos, y_pos), font, font_scale, text_color, thickness)
+            y_pos += line_height
+            
+            cv2.putText(img_with_text, f"SMPL Loss: {losses['smpl_loss']:.3f}", 
+                       (x_pos, y_pos), font, font_scale, text_color, thickness)
+        
+        return img_with_text
     
     def process_dataset_comparison(self, dataset_name: str, max_images: int = None):
         """
