@@ -526,12 +526,15 @@ class TrainingDatasetComparison:
                 converted_gt_params = self.convert_gt_smpl_params(smpl_params)
                 gt_cam_trans = smpl_params['cam_trans']
                 gt_focal_length = smpl_params['f']
+              
                 gt_vertices, gt_joints, gt_cam_trans = self.get_ground_truth_mesh(converted_gt_params, batch, gt_cam_trans)
                 
                 # Render ground truth mesh overlay
                 gt_overlay = self.render_mesh_overlay(gt_vertices, gt_cam_trans, bedlam_img,
                                                     gt_focal_length, img_w, img_h, self.smpl_model.faces)
                 
+                import ipdb; ipdb.set_trace()
+                  
                 # Create side-by-side comparison
                 comparison = np.concatenate([pred_overlay, gt_overlay], axis=1)
                 
