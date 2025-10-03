@@ -438,7 +438,6 @@ class TrainingDatasetComparison:
         pred_vertices = smpl_output.vertices
         
         gt_cam_trans = torch.from_numpy(cam_trans).to(self.device).float()
-        gt_cam_trans = -gt_cam_trans
 
         return pred_vertices, pred_keypoints_3d, gt_cam_trans
     
@@ -532,7 +531,7 @@ class TrainingDatasetComparison:
                 
                 # Render ground truth mesh overlay
                 gt_overlay = self.render_mesh_overlay(gt_vertices, gt_cam_trans, bedlam_img,
-                                                    gt_focal_length, img_w, img_h, self.smpl_model.faces)
+                                                    focal_length, img_w, img_h, self.smpl_model.faces)
                 
                 # Create side-by-side comparison
                 comparison = np.concatenate([pred_overlay, gt_overlay], axis=1)
