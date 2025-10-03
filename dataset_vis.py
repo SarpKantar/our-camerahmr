@@ -86,7 +86,7 @@ def main():
     pose = data["pose"]
     shape = data["shape"]
     
-    translations = -translations 
+    import ipdb; ipdb.set_trace()
     
     # Run SMPL model
     model_output = smpl_neutral(
