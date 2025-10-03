@@ -438,7 +438,7 @@ class TrainingDatasetComparison:
         pred_vertices = smpl_output.vertices
         
         gt_cam_trans = torch.from_numpy(cam_trans).to(self.device).float()
-        
+        gt_cam_trans = -gt_cam_trans
 
         return pred_vertices, pred_keypoints_3d, gt_cam_trans
     
