@@ -60,6 +60,24 @@ def _make_writer(path: str, width: int, height: int, fps: int):
     fourcc = cv2.VideoWriter_fourcc(*'mp4v')
     return cv2.VideoWriter(path, fourcc, fps, (width, height))
 
+def _ensure_u8_image(img: np.ndarray) -> np.ndarray:
+    """
+    Make sure the image is contiguous uint8 in [0,255] for cv2.VideoWriter.
+    Handles float [0,1] or [0,255], and other dtypes.
+    """
+    if img is None:
+        return img
+    arr = np.asarray(img)
+    if arr.dtype == np.uint8:
+        return np.ascontiguousarray(arr)
+    # if floats, scale if likely in [0,1]
+    if arr.dtype in (np.float32, np.float64):
+        m = float(arr.max()) if arr.size else 1.0
+        if m <= 1.0 + 1e-6:
+            arr = arr * 255.0
+    arr = np.clip(arr, 0, 255).astype(np.uint8, copy=False)
+    return np.ascontiguousarray(arr)
+
 class TrainingDatasetInference:
     def __init__(self, checkpoint_path: str, output_dir: str,  fps: int = 30):
         """
@@ -309,8 +327,10 @@ class TrainingDatasetInference:
                         if writer is None:
                             h, w = frame.shape[:2]
                             writer = _make_writer(video_name, w, h, self.fps)
-
+                        
+                        frame = _ensure_u8_image(frame)
                         writer.write(frame)
+                   
 
             if writer is not None:
                 writer.release()
@@ -632,6 +652,7 @@ class TrainingDatasetComparison:
                 os.makedirs(output_img_folder, exist_ok=True)
                 
                 comparison_fname = os.path.join(output_img_folder, f'{img_name}_{img_idx:06d}_comparison.jpg')
+                
                 cv2.imwrite(comparison_fname, comparison)
                 
                 return True
@@ -757,7 +778,8 @@ class TrainingDatasetComparison:
                         if writer is None:
                             h, w = comparison.shape[:2]
                             writer = _make_writer(video_name, w, h, self.fps)
-
+                        
+                        comparison = _ensure_u8_image(comparison)
                         writer.write(comparison)
 
             if writer is not None:
