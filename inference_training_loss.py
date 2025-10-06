@@ -2,6 +2,7 @@
 """
 Script to run inference on all images in the training dataset and overlay mesh results.
 This script loads your trained checkpoint and processes every image in your training datasets.
+Now uses imageio.get_writer (libx264) via save_one_video(...) for video saving.
 """
 
 import os
@@ -12,7 +13,7 @@ from pathlib import Path
 from glob import glob
 from tqdm import tqdm
 import argparse
-from typing import List, Dict
+from typing import List, Dict, Iterable, Optional
 
 import pyrootutils
 root = pyrootutils.setup_root(
@@ -21,6 +22,8 @@ root = pyrootutils.setup_root(
     pythonpath=True,
     dotenv=True,
 )
+
+import imageio  # <- use imageio.get_writer (v2 API)
 
 from core.camerahmr_model import CameraHMR
 from core.configs import DATASET_FOLDERS, DATASET_FILES
@@ -35,8 +38,27 @@ from torchvision.transforms import Normalize
 from core.losses import Keypoint3DLoss, Keypoint2DLoss, VerticesLoss
 from core.utils.train_utils import perspective_projection, trans_points2d_parallel
 from core.datasets.utils import gen_trans_from_patch_cv
-import smplx 
+import smplx
 import trimesh
+
+# ---------- Video writer helper (as requested) ----------
+def save_one_video(file_path, videos, fps=30, quality=8, macro_block_size=None):
+    try:
+        video_writer = imageio.get_writer(
+            file_path,
+            fps=fps,
+            codec='libx264',
+            quality=quality,
+            macro_block_size=macro_block_size
+        )
+        for frame in videos:
+            video_writer.append_data(frame)
+        video_writer.close()
+        return True
+    except Exception as e:
+        print(f"Video save error: {e}")
+        return False
+# --------------------------------------------------------
 
 
 def _group_indices_by_sequence(img_names: np.ndarray) -> Dict[str, List[int]]:
@@ -56,13 +78,9 @@ def _group_indices_by_sequence(img_names: np.ndarray) -> Dict[str, List[int]]:
     return seq_to_idxs
 
 
-def _make_writer(path: str, width: int, height: int, fps: int):
-    fourcc = cv2.VideoWriter_fourcc(*'mp4v')
-    return cv2.VideoWriter(path, fourcc, fps, (width, height))
-
 def _ensure_u8_image(img: np.ndarray) -> np.ndarray:
     """
-    Make sure the image is contiguous uint8 in [0,255] for cv2.VideoWriter.
+    Make sure the image is contiguous uint8 in [0,255] for encoders.
     Handles float [0,1] or [0,255], and other dtypes.
     """
     if img is None:
@@ -77,6 +95,7 @@ def _ensure_u8_image(img: np.ndarray) -> np.ndarray:
             arr = arr * 255.0
     arr = np.clip(arr, 0, 255).astype(np.uint8, copy=False)
     return np.ascontiguousarray(arr)
+
 
 class TrainingDatasetInference:
     def __init__(self, checkpoint_path: str, output_dir: str,  fps: int = 30):
@@ -181,18 +200,7 @@ class TrainingDatasetInference:
     def process_single_image(self, img_path: str, center: np.ndarray, scale: float, cam_int: np.ndarray, 
                            dataset_name: str, img_idx: int) -> bool:
         """
-        Process a single image and generate mesh overlay.
-        
-        Args:
-            img_path: Path to the image
-            center: Bounding box center
-            scale: Bounding box scale
-            cam_int: Camera intrinsics
-            dataset_name: Name of the dataset
-            img_idx: Index of the image
-            
-        Returns:
-            bool: True if successful, False otherwise
+        Process a single image and generate mesh overlay (saves a JPG overlay).
         """
         try:
             # Load image
@@ -277,9 +285,8 @@ class TrainingDatasetInference:
         done = 0
         for seq_count, seq in enumerate(all_seqs):
             idxs = seq_to_idxs[seq]
-            # We'll detect frame size from the first valid frame
-            writer = None
             video_name = os.path.join(output_img_folder, f"seq_{seq_count:06d}.mp4")
+            frames: List[np.ndarray] = []
 
             for j, idx in enumerate(idxs):
                 img_rel = img_names[idx]
@@ -323,19 +330,16 @@ class TrainingDatasetInference:
                         frame = renderer.render_front_view(pred_vertices_array, bg_img_rgb=img_cv2.copy())
                         renderer.delete()
 
-                        # Init writer when we know width/height
-                        if writer is None:
-                            h, w = frame.shape[:2]
-                            writer = _make_writer(video_name, w, h, self.fps)
-                        
                         frame = _ensure_u8_image(frame)
-                        writer.write(frame)
-                   
+                        frames.append(frame)
 
-            if writer is not None:
-                writer.release()
-                print(f"Wrote {video_name}")
-                done += 1
+            if len(frames) > 0:
+                ok = save_one_video(video_name, frames, fps=self.fps, quality=8, macro_block_size=None)
+                if ok:
+                    print(f"Wrote {video_name}")
+                    done += 1
+                else:
+                    print(f"Failed writing {video_name}")
             else:
                 print(f"Skipped sequence {seq} (no valid frames)")
 
@@ -362,9 +366,9 @@ class TrainingDatasetInference:
         print("\nCompleted processing all training datasets!")
         print(f"Results saved in: {self.output_dir}")
 
+
 class TrainingDatasetComparison:
     def __init__(self, checkpoint_path: str, output_dir: str, fps: int = 30):
-        ...
         self.fps = fps
         self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
         self.checkpoint_path = checkpoint_path
@@ -510,8 +514,6 @@ class TrainingDatasetComparison:
     
     def render_mesh_overlay(self, vertices, cam_trans, img, focal_length, img_w, img_h, faces):
         """Render mesh overlay on image."""
-        from core.utils.renderer_pyrd import Renderer
-        
         pred_vertices_array = (vertices + cam_trans.unsqueeze(1)).detach().cpu().numpy()
         renderer = Renderer(
             focal_length=focal_length, 
@@ -596,9 +598,9 @@ class TrainingDatasetComparison:
                 gt_cam_trans = torch.as_tensor(smpl_params['transl'], device=self.device, dtype=pred_cam_trans.dtype)
                 gt_focal_length = float(smpl_params['f'][0])
 
-                # Render ground truth mesh overlay
-                gt_overlay = self.render_mesh_overlay(pred_vertices, pred_cam_trans, bedlam_img,
-                                                    focal_length, img_w, img_h, self.smpl_model.faces)
+                # Render ground truth mesh overlay (fix: use GT vertices & GT cam)
+                gt_overlay = self.render_mesh_overlay(gt_vertices, gt_cam_trans, bedlam_img,
+                                                      focal_length, img_w, img_h, self.smpl_model.faces)
 
                 # Compute training-style losses
                 # 3D keypoints loss (use first NUM_JOINTS joints + conf=1)
@@ -610,7 +612,6 @@ class TrainingDatasetComparison:
                 loss_verts = self.verts_loss(pred_vertices, gt_vertices)
 
                 # 2D cropped keypoints loss
-                # Project predicted and GT joints to 2D
                 K = batch['cam_int']  # [1,3,3]
                 I = torch.eye(3, device=self.device).unsqueeze(0)
                 pred_kp2d = perspective_projection(
@@ -652,8 +653,7 @@ class TrainingDatasetComparison:
                 os.makedirs(output_img_folder, exist_ok=True)
                 
                 comparison_fname = os.path.join(output_img_folder, f'{img_name}_{img_idx:06d}_comparison.jpg')
-                
-                cv2.imwrite(comparison_fname, comparison)
+                cv2.imwrite(comparison_fname, _ensure_u8_image(comparison))
                 
                 return True
                 
@@ -703,8 +703,8 @@ class TrainingDatasetComparison:
         done = 0
         for seq_count, seq in enumerate(all_seqs):
             idxs = seq_to_idxs[seq]
-            writer = None
             video_name = os.path.join(output_img_folder, f"seq_{seq_count:06d}.mp4")
+            comparison_frames: List[np.ndarray] = []
 
             for idx in idxs:
                 img_rel = img_names[idx]
@@ -771,21 +771,16 @@ class TrainingDatasetComparison:
                             gt_vertices, gt_cam_trans, bedlam_img, focal_length, img_w, img_h, self.smpl_model.faces
                         )
 
-                        # Loss text (optional: keep as in your original comparison)
                         comparison = np.concatenate([pred_overlay, gt_overlay], axis=1)
+                        comparison_frames.append(_ensure_u8_image(comparison))
 
-                        # Init writer now that we know size
-                        if writer is None:
-                            h, w = comparison.shape[:2]
-                            writer = _make_writer(video_name, w, h, self.fps)
-                        
-                        comparison = _ensure_u8_image(comparison)
-                        writer.write(comparison)
-
-            if writer is not None:
-                writer.release()
-                print(f"Wrote {video_name}")
-                done += 1
+            if len(comparison_frames) > 0:
+                ok = save_one_video(video_name, comparison_frames, fps=self.fps, quality=8, macro_block_size=None)
+                if ok:
+                    print(f"Wrote {video_name}")
+                    done += 1
+                else:
+                    print(f"Failed writing {video_name}")
             else:
                 print(f"Skipped sequence {seq} (no valid frames)")
 
@@ -810,6 +805,7 @@ class TrainingDatasetComparison:
                 print(f"Skipping {dataset_name} - not available")
         print("\nCompleted processing all training dataset comparisons!")
         print(f"Results saved in: {self.output_dir}")
+
 
 def main():
     parser = argparse.ArgumentParser(description='Run inference on training dataset with mesh overlay')
