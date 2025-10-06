@@ -5,7 +5,7 @@ import torch
 import numpy as np
 from smplx import SMPL
 from core.utils.renderer_pyrd import Renderer
-
+from core.utils.geometry import aa_to_rotmat, rotmat_to_aa
 
 
 def make_parser():
@@ -87,6 +87,7 @@ def main():
     shape = data["shape"]
     
     import ipdb; ipdb.set_trace()
+    translations = -translations
     
     # Run SMPL model
     model_output = smpl_neutral(
@@ -97,7 +98,7 @@ def main():
     )
 
     # Initialize renderer
-    focal_length = camera_intrinsics[0, 0]
+    focal_length = camera_intrinsics[0, 0] 
     renderer = Renderer(
         focal_length=focal_length,
         img_w=img_w,

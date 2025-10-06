@@ -76,14 +76,14 @@ DATASET_FILES = [
         
         
         # bedlam single scene training 30 fps 
-        'closeup-suburba-bbox44': os.path.join(base_dir, 'data/training-labels/data/training-labels/bedlam-labels-pck02_50_matched/20221011_1_250_batch01hand_closeup_suburb_a_6fps.npz'),
-        'closeup-suburbb-bbox44': os.path.join(base_dir, 'data/training-labels/data/training-labels/bedlam-labels-pck02_50_matched/20221011_1_250_batch01hand_closeup_suburb_b_6fps.npz'),
-        'closeup-suburbc-bbox44': os.path.join(base_dir, 'data/training-labels/data/training-labels/bedlam-labels-pck02_50_matched/20221011_1_250_batch01hand_closeup_suburb_c_6fps.npz'),
-        'closeup-suburbd-bbox44': os.path.join(base_dir, 'data/training-labels/data/training-labels/bedlam-labels-pck02_50_matched/20221011_1_250_batch01hand_closeup_suburb_d_6fps.npz'),
-        'closeup-gym-bbox44': os.path.join(base_dir, 'data/training-labels/data/training-labels/bedlam-labels-pck02_50_matched/20221012_1_500_batch01hand_closeup_highSchoolGym_6fps.npz'),
-        'zoom-suburbb-frameocc-bbox44': os.path.join(base_dir, 'data/training-labels/data/training-labels/bedlam-labels-pck02_50_matched/20221018_1_250_batch01hand_zoom_suburb_b_6fps.npz'),
-        'closeup-suburbb-bmi-bbox44': os.path.join(base_dir, 'data/training-labels/data/training-labels/bedlam-labels-pck02_50_matched/20221019_1_250_highbmihand_closeup_suburb_b_6fps.npz'),
-        'closeup-suburbc-bmi-bbox44': os.path.join(base_dir, 'data/training-labels/data/training-labels/bedlam-labels-pck02_50_matched/20221019_1_250_highbmihand_closeup_suburb_c_6fps.npz'),
+        'closeup-suburba-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels-pck02_50_matched/20221011_1_250_batch01hand_closeup_suburb_a_6fps.npz'),
+        'closeup-suburbb-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels-pck02_50_matched/20221011_1_250_batch01hand_closeup_suburb_b_6fps.npz'),
+        'closeup-suburbc-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels-pck02_50_matched/20221011_1_250_batch01hand_closeup_suburb_c_6fps.npz'),
+        'closeup-suburbd-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels-pck02_50_matched/20221011_1_250_batch01hand_closeup_suburb_d_6fps.npz'),
+        'closeup-gym-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels-pck02_50_matched/20221012_1_500_batch01hand_closeup_highSchoolGym_6fps.npz'),
+        'zoom-suburbb-frameocc-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels-pck02_50_matched/20221018_1_250_batch01hand_zoom_suburb_b_6fps.npz'),
+        'closeup-suburbb-bmi-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels-pck02_50_matched/20221019_1_250_highbmihand_closeup_suburb_b_6fps.npz'),
+        'closeup-suburbc-bmi-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels-pck02_50_matched/20221019_1_250_highbmihand_closeup_suburb_c_6fps.npz'),
 
     }
 ]
