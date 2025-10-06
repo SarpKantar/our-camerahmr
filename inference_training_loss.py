@@ -537,8 +537,8 @@ class TrainingDatasetComparison:
                 gt_focal_length = float(smpl_params['f'][0])
 
                 # Render ground truth mesh overlay
-                gt_overlay = self.render_mesh_overlay(gt_vertices, gt_cam_trans, bedlam_img,
-                                                    gt_focal_length, img_w, img_h, self.smpl_model.faces)
+                gt_overlay = self.render_mesh_overlay(pred_vertices, pred_cam_trans, bedlam_img,
+                                                    focal_length, img_w, img_h, self.smpl_model.faces)
 
                 # Compute training-style losses
                 # 3D keypoints loss (use first NUM_JOINTS joints + conf=1)
