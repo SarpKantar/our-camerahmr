@@ -7,6 +7,7 @@ from tqdm import tqdm
 import argparse
 from typing import Dict, List, Tuple, Optional
 from collections import defaultdict
+import imageio  # imageio v2 API
 
 import pyrootutils
 root = pyrootutils.setup_root(
@@ -25,6 +26,21 @@ from core.cam_model.fl_net import FLNet
 from core.constants import CAM_MODEL_CKPT
 from torchvision.transforms import Normalize
 import smplx
+
+
+def save_one_video(file_path, videos, fps=30, quality=8, macro_block_size=None):
+    try:
+        writer = imageio.get_writer(
+            file_path, fps=fps, codec='libx264',
+            quality=quality, macro_block_size=macro_block_size
+        )
+        for frame in videos:
+            writer.append_data(frame)
+        writer.close()
+        return True
+    except Exception as e:
+        print(f"Video save error: {e}")
+        return False
 
 
 class TrainingDatasetToVideos:
@@ -75,7 +91,7 @@ class TrainingDatasetToVideos:
         return canvas
 
     def _get_cam_intrinsics(self, img_bgr: np.ndarray) -> np.ndarray:
-        """Estimate intrinsics via FLNet (per-frame, as in your original code)."""
+        """Estimate intrinsics via FLNet (per-frame)."""
         img_h, img_w, _ = img_bgr.shape
         sq = self._resize_square_letterbox(img_bgr, IMAGE_SIZE)
         sq = np.transpose(sq.astype('float32'), (2, 0, 1)) / 255.0
@@ -137,12 +153,13 @@ class TrainingDatasetToVideos:
             renderer.delete()
             return frame
 
-        return img_bgr  # fallback (shouldn't happen)
+        return img_bgr  # fallback
 
-    # ---------- sequence video export ----------
-    def process_dataset_to_videos(self, dataset_name: str, max_sequences: Optional[int] = None, fps: int = 30):
+    # ---------- sequence video export (imageio) ----------
+    def process_dataset_to_videos(self, dataset_name: str, max_sequences: Optional[int] = None,
+                                  fps: int = 30, quality: int = 8, macro_block_size: Optional[int] = 16):
         """
-        Group frames by sequence and save each sequence as MP4: seq_<seq_dir>.mp4
+        Group frames by sequence and save each sequence as MP4 via imageio+libx264.
         Assumes imgname entries look like .../<seq_dir>/<seq_dir>_<frame>.png
         """
         print(f"\n[Video] Processing dataset: {dataset_name}")
@@ -194,9 +211,9 @@ class TrainingDatasetToVideos:
         for sidx, sd in enumerate(seq_keys):
             indices = [i for _, i in seq_to_idxs[sd]]
             out_path = os.path.join(out_dir, f"seq_{sd}.mp4")
-            print(f"[{sidx+1}/{total_seqs}] Writing {out_path} ({len(indices)} frames @ {fps} fps)")
+            print(f"[{sidx+1}/{total_seqs}] Building {out_path} ({len(indices)} frames @ {fps} fps)")
 
-            writer = None
+            frames_rgb = []  # collect frames for this sequence (note: memory use ~ H*W*3*len)
             for i in tqdm(indices, leave=False):
                 rel = img_names[i]
                 img_path = os.path.join(img_dir, rel)
@@ -214,22 +231,27 @@ class TrainingDatasetToVideos:
                     cam_int=cam_int
                 )
 
-                if writer is None:
-                    h, w = frame_bgr.shape[:2]
-                    fourcc = cv2.VideoWriter_fourcc(*'mp4v')  # OpenCV MP4V; re-encode with ffmpeg if you need H.264
-                    writer = cv2.VideoWriter(out_path, fourcc, fps, (w, h))
+                # imageio expects RGB uint8
+                frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
+                frames_rgb.append(frame_rgb)
 
-                writer.write(frame_bgr)
+            if len(frames_rgb) == 0:
+                print(f"  [skip] No valid frames for sequence {sd}")
+                continue
 
-            if writer is not None:
-                writer.release()
+            ok = save_one_video(out_path, frames_rgb, fps=fps, quality=quality, macro_block_size=macro_block_size)
+            if ok:
                 written += 1
             else:
-                print(f"  [skip] No valid frames for sequence {sd}")
+                print(f"  [warn] Failed to save {out_path}")
+
+            # free memory explicitly
+            del frames_rgb
 
         print(f"[Video] Wrote {written}/{total_seqs} sequences for {dataset_name} to {out_dir}")
 
-    def process_all_training_datasets_to_videos(self, max_sequences_per_dataset: Optional[int] = None, fps: int = 30):
+    def process_all_training_datasets_to_videos(self, max_sequences_per_dataset: Optional[int] = None,
+                                                fps: int = 30, quality: int = 8, macro_block_size: Optional[int] = 16):
         training_datasets = [
             'closeup-suburba-bbox44',
             'closeup-suburbb-bbox44',
@@ -242,7 +264,11 @@ class TrainingDatasetToVideos:
         ]
         for dataset_name in training_datasets:
             if dataset_name in DATASET_FOLDERS:
-                self.process_dataset_to_videos(dataset_name, max_sequences_per_dataset, fps=fps)
+                self.process_dataset_to_videos(
+                    dataset_name,
+                    max_sequences=max_sequences_per_dataset,
+                    fps=fps, quality=quality, macro_block_size=macro_block_size
+                )
             else:
                 print(f"Skipping {dataset_name} - not available")
 
@@ -251,12 +277,14 @@ class TrainingDatasetToVideos:
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Export per-sequence MP4 overlays from training datasets')
+    parser = argparse.ArgumentParser(description='Export per-sequence MP4 overlays (imageio/libx264)')
     parser.add_argument('--checkpoint', type=str, required=True, help='Path to trained checkpoint file')
     parser.add_argument('--output_dir', type=str, required=True, help='Output directory')
     parser.add_argument('--dataset', type=str, default=None, help='Specific dataset to process (if None, processes all)')
     parser.add_argument('--max_seqs', type=int, default=None, help='Maximum number of sequences to export per dataset')
     parser.add_argument('--fps', type=int, default=30, help='FPS for MP4 outputs')
+    parser.add_argument('--quality', type=int, default=8, help='imageio/libx264 quality (0 worst, 10 best)')
+    parser.add_argument('--macro_block_size', type=int, default=16, help='H.264 macro block size (use 16 for compatibility)')
     args = parser.parse_args()
 
     if not os.path.exists(args.checkpoint):
@@ -266,9 +294,20 @@ def main():
     runner = TrainingDatasetToVideos(args.checkpoint, args.output_dir)
 
     if args.dataset:
-        runner.process_dataset_to_videos(args.dataset, max_sequences=args.max_seqs, fps=args.fps)
+        runner.process_dataset_to_videos(
+            args.dataset,
+            max_sequences=args.max_seqs,
+            fps=args.fps,
+            quality=args.quality,
+            macro_block_size=args.macro_block_size
+        )
     else:
-        runner.process_all_training_datasets_to_videos(max_sequences_per_dataset=args.max_seqs, fps=args.fps)
+        runner.process_all_training_datasets_to_videos(
+            max_sequences_per_dataset=args.max_seqs,
+            fps=args.fps,
+            quality=args.quality,
+            macro_block_size=args.macro_block_size
+        )
 
 
 if __name__ == "__main__":
