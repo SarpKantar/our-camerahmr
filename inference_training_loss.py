@@ -245,6 +245,8 @@ class TrainingDatasetInference:
                 )
                 
                 front_view = renderer.render_front_view(pred_vertices_array, bg_img_rgb=img_cv2.copy())
+                overlay_fname = cv2.cvtColor(overlay_fname, cv2.COLOR_BGR2RGB)
+                front_view = cv2.cvtColor(front_view, cv2.COLOR_BGR2RGB)
                 cv2.imwrite(overlay_fname, front_view)
                 renderer.delete()
 
@@ -653,6 +655,7 @@ class TrainingDatasetComparison:
                 os.makedirs(output_img_folder, exist_ok=True)
                 
                 comparison_fname = os.path.join(output_img_folder, f'{img_name}_{img_idx:06d}_comparison.jpg')
+                comparison_fname = cv2.cvtColor(comparison_fname, cv2.COLOR_BGR2RGB)
                 cv2.imwrite(comparison_fname, _ensure_u8_image(comparison))
                 
                 return True
