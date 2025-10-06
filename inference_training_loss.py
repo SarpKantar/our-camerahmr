@@ -768,7 +768,7 @@ class TrainingDatasetComparison:
                         gt_cam_trans = torch.as_tensor(gt_params['transl'], device=self.device, dtype=pred_cam_trans.dtype)
 
                         gt_overlay = self.render_mesh_overlay(
-                            gt_vertices, gt_cam_trans, bedlam_img, focal_length, img_w, img_h, self.smpl_model.faces
+                            pred_vertices, pred_cam_trans, bedlam_img, focal_length, img_w, img_h, self.smpl_model.faces
                         )
 
                         comparison = np.concatenate([pred_overlay, gt_overlay], axis=1)
