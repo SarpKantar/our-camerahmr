@@ -39,8 +39,29 @@ import smplx
 import trimesh
 
 
+def _group_indices_by_sequence(img_names: np.ndarray) -> Dict[str, List[int]]:
+    """
+    Groups dataset indices by sequence directory.
+    Expects paths like '000001/000001_000000.png'.
+    Returns dict: { '000001': [indices...] }
+    """
+    seq_to_idxs: Dict[str, List[int]] = {}
+    for i, p in enumerate(img_names):
+        parts = str(p).split('/')
+        seq = parts[-2] if len(parts) >= 2 else 'unknown'
+        seq_to_idxs.setdefault(seq, []).append(i)
+    # Ensure frame order in each sequence
+    for seq in seq_to_idxs:
+        seq_to_idxs[seq].sort(key=lambda i: int(Path(img_names[i]).stem.split('_')[-1]))
+    return seq_to_idxs
+
+
+def _make_writer(path: str, width: int, height: int, fps: int):
+    fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+    return cv2.VideoWriter(path, fourcc, fps, (width, height))
+
 class TrainingDatasetInference:
-    def __init__(self, checkpoint_path: str, output_dir: str):
+    def __init__(self, checkpoint_path: str, output_dir: str,  fps: int = 30):
         """
         Initialize the inference pipeline for training dataset.
         
@@ -48,6 +69,7 @@ class TrainingDatasetInference:
             checkpoint_path: Path to your trained checkpoint
             output_dir: Directory to save mesh overlay results
         """
+        self.fps = fps
         self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
         self.checkpoint_path = checkpoint_path
         self.output_dir = output_dir
@@ -206,77 +228,102 @@ class TrainingDatasetInference:
             print(f"Error processing {img_path}: {str(e)}")
             return False
     
-    def process_dataset(self, dataset_name: str, max_images: int = None):
-        """
-        Process all images in a specific dataset.
-        
-        Args:
-            dataset_name: Name of the dataset to process
-            max_images: Maximum number of images to process (None for all)
-        """
-        print(f"\nProcessing dataset: {dataset_name}")
-        
-        # Get dataset paths
+    def process_dataset(self, dataset_name: str, max_sequences: int = None):
+        print(f"\nProcessing dataset (sequence videos): {dataset_name}")
+
         img_dir = DATASET_FOLDERS.get(dataset_name)
         if img_dir is None:
             print(f"Dataset {dataset_name} not found in DATASET_FOLDERS")
             return
-        
-        # Load dataset data
+
         dataset_files = DATASET_FILES[1]  # Training datasets
         npz_file = dataset_files.get(dataset_name)
-        if npz_file is None:
-            print(f"Dataset file for {dataset_name} not found")
+        if npz_file is None or not os.path.exists(npz_file):
+            print(f"Dataset file for {dataset_name} missing")
             return
-        
-        if not os.path.exists(npz_file):
-            print(f"Dataset file {npz_file} does not exist")
-            return
-        
-        # Load dataset
+
         data = np.load(npz_file, allow_pickle=True)
         img_names = data['imgname']
-        centers = data['center']
-        scales = data['scale']
-        
-        print(f"Found {len(img_names)} images in dataset")
-        
-        # Process images
-        success_count = 0
-        total_images = len(img_names) if max_images is None else min(max_images, len(img_names))
-        
-        for idx in tqdm(range(total_images), desc=f"Processing {dataset_name}"):
-            img_name = img_names[idx]
-            img_path = os.path.join(img_dir, img_name)
-            
-            if not os.path.exists(img_path):
-                print(f"Warning: Image {img_path} does not exist")
-                continue
-            
-            center = centers[idx]
-            scale = scales[idx]
-            
-            # Estimate camera intrinsics
-            img_cv2 = cv2.imread(img_path)
-            if img_cv2 is None:
-                continue
-                
-            cam_int = self.get_cam_intrinsics(img_cv2)
-            
-            # Process the image
-            if self.process_single_image(img_path, center, scale, cam_int, dataset_name, idx):
-                success_count += 1
-        
-        print(f"Successfully processed {success_count}/{total_images} images from {dataset_name}")
+        centers   = data['center']
+        scales    = data['scale']
+
+        seq_to_idxs = _group_indices_by_sequence(img_names)
+        all_seqs = sorted(seq_to_idxs.keys())
+        if max_sequences is not None:
+            all_seqs = all_seqs[:max_sequences]
+
+        # Prepare dataset folder
+        output_img_folder = os.path.join(self.output_dir, dataset_name)
+        os.makedirs(output_img_folder, exist_ok=True)
+
+        done = 0
+        for seq_count, seq in enumerate(all_seqs):
+            idxs = seq_to_idxs[seq]
+            # We'll detect frame size from the first valid frame
+            writer = None
+            video_name = os.path.join(output_img_folder, f"seq_{seq_count:06d}.mp4")
+
+            for j, idx in enumerate(idxs):
+                img_rel = img_names[idx]
+                img_path = os.path.join(img_dir, img_rel)
+                if not os.path.exists(img_path):
+                    print(f"Warning: Image missing {img_path}")
+                    continue
+
+                center = centers[idx]
+                scale  = scales[idx]
+
+                img_cv2 = cv2.imread(img_path)
+                if img_cv2 is None:
+                    print(f"Warning: Could not read {img_path}")
+                    continue
+
+                cam_int = self.get_cam_intrinsics(img_cv2)
+
+                # Build the dataset sample and run the model
+                from core.datasets.dataset import Dataset
+                dataset = Dataset(img_cv2, center.reshape(1, -1), np.array([scale]), cam_int, False, img_path)
+                dataloader = torch.utils.data.DataLoader(dataset, batch_size=1, shuffle=False, num_workers=0)
+
+                with torch.no_grad():
+                    for batch in dataloader:
+                        batch = recursive_to(batch, self.device)
+                        out_smpl_params, out_cam, focal_length_ = self.model(batch)
+                        output_vertices, _, output_cam_trans = self.get_output_mesh(out_smpl_params, out_cam, batch)
+
+                        img_h, img_w = batch['img_size'][0]
+                        focal_length = (focal_length_[0].item(), focal_length_[0].item())
+                        pred_vertices_array = (output_vertices + output_cam_trans.unsqueeze(1)).detach().cpu().numpy()
+
+                        renderer = Renderer(
+                            focal_length=focal_length[0],
+                            img_w=img_w,
+                            img_h=img_h,
+                            faces=self.smpl_model.faces,
+                            same_mesh_color=True
+                        )
+                        frame = renderer.render_front_view(pred_vertices_array, bg_img_rgb=img_cv2.copy())
+                        renderer.delete()
+
+                        # Init writer when we know width/height
+                        if writer is None:
+                            h, w = frame.shape[:2]
+                            writer = _make_writer(video_name, w, h, self.fps)
+
+                        writer.write(frame)
+
+            if writer is not None:
+                writer.release()
+                print(f"Wrote {video_name}")
+                done += 1
+            else:
+                print(f"Skipped sequence {seq} (no valid frames)")
+
+        print(f"Finished {done}/{len(all_seqs)} sequences in {dataset_name}")
+
     
-    def process_all_training_datasets(self, max_images_per_dataset: int = None):
-        """
-        Process all training datasets.
-        
-        Args:
-            max_images_per_dataset: Maximum number of images to process per dataset
-        """
-        # Get all training dataset names from the config
+    
+    def process_all_training_datasets(self, max_sequences_per_dataset: int = None):
         training_datasets = [
             'closeup-suburba-bbox44',
             'closeup-suburbb-bbox44', 
@@ -287,25 +334,18 @@ class TrainingDatasetInference:
             'closeup-suburbb-bmi-bbox44',
             'closeup-suburbc-bmi-bbox44'
         ]
-        
         for dataset_name in training_datasets:
             if dataset_name in DATASET_FOLDERS:
-                self.process_dataset(dataset_name, max_images_per_dataset)
+                self.process_dataset(dataset_name, max_sequences_per_dataset)
             else:
                 print(f"Skipping {dataset_name} - not available")
-        
-        print(f"\nCompleted processing all training datasets!")
+        print("\nCompleted processing all training datasets!")
         print(f"Results saved in: {self.output_dir}")
 
 class TrainingDatasetComparison:
-    def __init__(self, checkpoint_path: str, output_dir: str):
-        """
-        Initialize the comparison pipeline for training dataset.
-        
-        Args:
-            checkpoint_path: Path to your trained checkpoint
-            output_dir: Directory to save side-by-side comparison results
-        """
+    def __init__(self, checkpoint_path: str, output_dir: str, fps: int = 30):
+        ...
+        self.fps = fps
         self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
         self.checkpoint_path = checkpoint_path
         self.output_dir = output_dir
@@ -600,93 +640,137 @@ class TrainingDatasetComparison:
             print(f"Error processing {img_path}: {str(e)}")
             return False
     
-    def process_dataset_comparison(self, dataset_name: str, max_images: int = None):
-        """
-        Process all images in a specific dataset for side-by-side comparison.
-        """
-        print(f"\nProcessing dataset comparison: {dataset_name}")
-        
-        # Get dataset paths
+    def process_dataset_comparison(self, dataset_name: str, max_sequences: int = None):
+        print(f"\nProcessing dataset comparison (sequence videos): {dataset_name}")
+
         img_dir = DATASET_FOLDERS.get(dataset_name)
         if img_dir is None:
             print(f"Dataset {dataset_name} not found in DATASET_FOLDERS")
             return
-        
-        # Load dataset data
-        dataset_files = DATASET_FILES[1]  # Training datasets
+
+        dataset_files = DATASET_FILES[1]
         npz_file = dataset_files.get(dataset_name)
-        if npz_file is None:
-            print(f"Dataset file for {dataset_name} not found")
+        if npz_file is None or not os.path.exists(npz_file):
+            print(f"Dataset file missing for {dataset_name}")
             return
-        
-        if not os.path.exists(npz_file):
-            print(f"Dataset file {npz_file} does not exist")
-            return
-        
-        # Load dataset
+
         data = np.load(npz_file, allow_pickle=True)
         img_names = data['imgname']
-        centers = data['center']
-        scales = data['scale']
-        
-        # Load ground truth SMPL parameters if available
-        gt_smpl_params = None
-        if 'pose_cam' in data and 'shape' in data:
-            gt_smpl_params = {
-                'global_orient': data['pose_cam'][:, :3],
-                'body_pose': data['pose_cam'][:, 3:],
-                'betas': data['shape'],
-                'cam_trans': data['trans_cam'],
-                'f': data['cam_int'][:,0,0]
-            }
-            print(f"Found ground truth SMPL parameters in dataset")
-        else:
-            print(f"Warning: No ground truth SMPL parameters found in dataset")
+        centers   = data['center']
+        scales    = data['scale']
+
+        if not all(k in data for k in ['pose_cam', 'shape', 'trans_cam', 'cam_int']):
+            print("Warning: No ground truth SMPL parameters found in dataset")
             return
+
+        gt_smpl_params = {
+            'global_orient': data['pose_cam'][:, :3],
+            'body_pose': data['pose_cam'][:, 3:],
+            'betas': data['shape'],
+            'cam_trans': data['trans_cam'],
+            'f': data['cam_int'][:, 0, 0],
+        }
+
+        seq_to_idxs = _group_indices_by_sequence(img_names)
+        all_seqs = sorted(seq_to_idxs.keys())
+        if max_sequences is not None:
+            all_seqs = all_seqs[:max_sequences]
+
+        output_img_folder = os.path.join(self.output_dir, dataset_name)
+        os.makedirs(output_img_folder, exist_ok=True)
+
+        done = 0
+        for seq_count, seq in enumerate(all_seqs):
+            idxs = seq_to_idxs[seq]
+            writer = None
+            video_name = os.path.join(output_img_folder, f"seq_{seq_count:06d}.mp4")
+
+            for idx in idxs:
+                img_rel = img_names[idx]
+                img_path = os.path.join(img_dir, img_rel)
+                if not os.path.exists(img_path):
+                    print(f"Missing image {img_path}")
+                    continue
+
+                center = centers[idx]
+                scale  = scales[idx]
+
+                training_img = cv2.imread(str(img_path))
+                if training_img is None:
+                    continue
+
+                bedlam_img_path = self.find_corresponding_bedlam_image(
+                    os.path.relpath(img_path, DATASET_FOLDERS[dataset_name]),
+                    dataset_name
+                )
+                if bedlam_img_path is None or not os.path.exists(bedlam_img_path):
+                    continue
+                bedlam_img = cv2.imread(bedlam_img_path)
+                if bedlam_img is None:
+                    continue
+                if "closeup" in dataset_name:
+                    bedlam_img = cv2.rotate(bedlam_img, cv2.ROTATE_90_CLOCKWISE)
+
+                cam_int = self.get_cam_intrinsics(training_img)
+
+                # Build a batch and run model for prediction
+                from core.datasets.dataset import Dataset
+                dataset = Dataset(training_img, center.reshape(1, -1), np.array([scale]), cam_int, False, img_path)
+                dataloader = torch.utils.data.DataLoader(dataset, batch_size=1, shuffle=False, num_workers=0)
+
+                with torch.no_grad():
+                    for batch in dataloader:
+                        batch = recursive_to(batch, self.device)
+                        out_smpl_params, out_cam, focal_length_ = self.model(batch)
+
+                        # Pred mesh
+                        pred_vertices, pred_joints, pred_cam_trans = self.get_output_mesh(out_smpl_params, out_cam, batch)
+                        img_h, img_w = batch['img_size'][0]
+                        focal_length = float(focal_length_[0].item())
+
+                        pred_overlay = self.render_mesh_overlay(
+                            pred_vertices, pred_cam_trans, training_img, focal_length, img_w, img_h, self.smpl_model.faces
+                        )
+
+                        # GT mesh
+                        gt_params = {
+                            'global_orient': gt_smpl_params['global_orient'][idx:idx+1],
+                            'body_pose': gt_smpl_params['body_pose'][idx:idx+1],
+                            'betas': gt_smpl_params['betas'][idx:idx+1],
+                            'transl': gt_smpl_params['cam_trans'][idx:idx+1],
+                            'f': gt_smpl_params['f'][idx:idx+1],
+                        }
+                        converted_gt = self.convert_gt_smpl_params(gt_params)
+                        gt_out = self.smpl_model(**{k: v.float() for k, v in converted_gt.items()})
+                        gt_vertices = gt_out.vertices
+                        gt_joints   = gt_out.joints
+                        gt_cam_trans = torch.as_tensor(gt_params['transl'], device=self.device, dtype=pred_cam_trans.dtype)
+
+                        gt_overlay = self.render_mesh_overlay(
+                            gt_vertices, gt_cam_trans, bedlam_img, focal_length, img_w, img_h, self.smpl_model.faces
+                        )
+
+                        # Loss text (optional: keep as in your original comparison)
+                        comparison = np.concatenate([pred_overlay, gt_overlay], axis=1)
+
+                        # Init writer now that we know size
+                        if writer is None:
+                            h, w = comparison.shape[:2]
+                            writer = _make_writer(video_name, w, h, self.fps)
+
+                        writer.write(comparison)
+
+            if writer is not None:
+                writer.release()
+                print(f"Wrote {video_name}")
+                done += 1
+            else:
+                print(f"Skipped sequence {seq} (no valid frames)")
+
+        print(f"Finished {done}/{len(all_seqs)} sequences for comparison in {dataset_name}")
+
         
-        print(f"Found {len(img_names)} images in dataset")
-        
-        # Process images
-        success_count = 0
-        total_images = len(img_names) if max_images is None else min(max_images, len(img_names))
-        
-        for idx in tqdm(range(total_images), desc=f"Processing {dataset_name} comparison"):
-            img_name = img_names[idx]
-            img_path = os.path.join(img_dir, img_name)
-            
-            if not os.path.exists(img_path):
-                print(f"Warning: Image {img_path} does not exist")
-                continue
-            
-            center = centers[idx]
-            scale = scales[idx]
-  
-            # Get ground truth SMPL params for this image
-            gt_params = {
-                'global_orient': gt_smpl_params['global_orient'][idx:idx+1],
-                'body_pose': gt_smpl_params['body_pose'][idx:idx+1],
-                'betas': gt_smpl_params['betas'][idx:idx+1],
-                'transl': gt_smpl_params['cam_trans'][idx:idx+1],
-                'f': gt_smpl_params['f'][idx:idx+1]
-            }
-            
-            # Estimate camera intrinsics
-            img_cv2 = cv2.imread(img_path)
-            if img_cv2 is None:
-                continue
-                
-            cam_int = self.get_cam_intrinsics(img_cv2)
-            
-            # Process the image for comparison
-            if self.create_side_by_side_comparison(img_path, center, scale, cam_int, gt_params, dataset_name, idx):
-                success_count += 1
-        
-        print(f"Successfully processed {success_count}/{total_images} comparison images from {dataset_name}")
-    
-    def process_all_comparisons(self, max_images_per_dataset: int = None):
-        """
-        Process all training datasets for side-by-side comparison.
-        """
+    def process_all_comparisons(self, max_sequences_per_dataset: int = None):
         training_datasets = [
             'closeup-suburba-bbox44',
             'closeup-suburbb-bbox44', 
@@ -697,56 +781,41 @@ class TrainingDatasetComparison:
             'closeup-suburbb-bmi-bbox44',
             'closeup-suburbc-bmi-bbox44'
         ]
-        
         for dataset_name in training_datasets:
             if dataset_name in DATASET_FOLDERS:
-                self.process_dataset_comparison(dataset_name, max_images_per_dataset)
+                self.process_dataset_comparison(dataset_name, max_sequences_per_dataset)
             else:
                 print(f"Skipping {dataset_name} - not available")
-        
-        print(f"\nCompleted processing all training dataset comparisons!")
+        print("\nCompleted processing all training dataset comparisons!")
         print(f"Results saved in: {self.output_dir}")
-
 
 def main():
     parser = argparse.ArgumentParser(description='Run inference on training dataset with mesh overlay')
-    parser.add_argument('--checkpoint', type=str, required=True, 
-                       help='Path to trained checkpoint file')
-    parser.add_argument('--output_dir', type=str, required=True,
-                       help='Output directory for mesh overlays')
-    parser.add_argument('--dataset', type=str, default=None,
-                       help='Specific dataset to process (if None, processes all)')
-    parser.add_argument('--max_images', type=int, default=None,
-                       help='Maximum number of images to process per dataset')
-    parser.add_argument('--comparison', action='store_true',
-                       help='Create side-by-side comparison with ground truth')
-    
+    parser.add_argument('--checkpoint', type=str, required=True, help='Path to trained checkpoint file')
+    parser.add_argument('--output_dir', type=str, required=True, help='Output directory')
+    parser.add_argument('--dataset', type=str, default=None, help='Specific dataset to process (if None, processes all)')
+    parser.add_argument('--max_sequences', type=int, default=None, help='Maximum number of SEQUENCES to process per dataset')
+    parser.add_argument('--fps', type=int, default=30, help='Output video FPS')
+    parser.add_argument('--comparison', action='store_true', help='Create side-by-side comparison with ground truth')
+
     args = parser.parse_args()
-    
-    # Validate checkpoint exists
+
     if not os.path.exists(args.checkpoint):
         print(f"Error: Checkpoint file {args.checkpoint} does not exist")
         return
-    
-    if args.comparison:
-        # Initialize comparison pipeline
-        comparison = TrainingDatasetComparison(args.checkpoint, args.output_dir)
-        
-        # Process datasets for comparison
-        if args.dataset:
-            comparison.process_dataset_comparison(args.dataset, args.max_images)
-        else:
-            comparison.process_all_comparisons(args.max_images)
-    else:
-        # Initialize regular inference pipeline
-        inference = TrainingDatasetInference(args.checkpoint, args.output_dir)
-        
-        # Process datasets
-        if args.dataset:
-            inference.process_dataset(args.dataset, args.max_images)
-        else:
-            inference.process_all_training_datasets(args.max_images)
 
+    if args.comparison:
+        comparison = TrainingDatasetComparison(args.checkpoint, args.output_dir, fps=args.fps)
+        if args.dataset:
+            comparison.process_dataset_comparison(args.dataset, args.max_sequences)
+        else:
+            comparison.process_all_comparisons(args.max_sequences)
+    else:
+        inference = TrainingDatasetInference(args.checkpoint, args.output_dir, fps=args.fps)
+        if args.dataset:
+            inference.process_dataset(args.dataset, args.max_sequences)
+        else:
+            inference.process_all_training_datasets(args.max_sequences)
 
 if __name__ == "__main__":
     main()
