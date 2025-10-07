@@ -110,7 +110,7 @@ def main():
             cv2.putText(img, "MISSING", (30, 130), cv2.FONT_HERSHEY_SIMPLEX, 1, (0,0,255), 2)
         else:
             if has_kps and i < kps.shape[0]:
-                img = draw_kps(img, kps[i])
+                img = draw_kps(img, kps[i][:2])
         # label with the relative path tail
         tail = os.path.join(*full_paths[i].parts[-2:])  # seq/seq_frame.png
         cv2.putText(img, tail, (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255,255,255), 1, cv2.LINE_AA)
