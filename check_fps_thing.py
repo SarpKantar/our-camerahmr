@@ -26,7 +26,6 @@ def load_npz(npz_path: Path):
     return z, imgnames_py
 
 def draw_kps(img, kps2d, radius=2, thickness=-1):
-    import ipdb; ipdb.set_trace()
     # kps2d shape (K,2) in pixel coords
     for (x, y) in kps2d.astype(np.int32):
         cv2.circle(img, (int(x), int(y)), radius, (0, 255, 0), thickness)
@@ -111,8 +110,7 @@ def main():
             cv2.putText(img, "MISSING", (30, 130), cv2.FONT_HERSHEY_SIMPLEX, 1, (0,0,255), 2)
         else:
             if has_kps and i < kps.shape[0]:
-                import ipdb; ipdb.set_trace()
-                img = draw_kps(img, kps[i][:2])
+                img = draw_kps(img, kps[i][...,:2])
         # label with the relative path tail
         tail = os.path.join(*full_paths[i].parts[-2:])  # seq/seq_frame.png
         cv2.putText(img, tail, (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255,255,255), 1, cv2.LINE_AA)
