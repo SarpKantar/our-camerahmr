@@ -63,7 +63,7 @@ def smpl_pose_from_smplx(pose_x):
     smpl = np.zeros((72,), dtype=np.float32)
     smpl[:3]      = pose_x[:3]          # global
     smpl[3:3+63]  = pose_x[3:66]        # body 21*3
-    # last 6 (two extra SMPL body joints) remain zero
+    # last 6 remain zero
     return smpl
 
 def project_pts(cam_int_3x3, pts_cam):
@@ -83,14 +83,18 @@ def overlay_wireframe(img, uv, faces, color=(0,255,255), step=10, thickness=1):
     for fi in range(0, faces.shape[0], step):
         f = faces[fi]
         pts = uv_i[f]
-        # clip check
-        if np.any((pts[:,0] < -50) | (pts[:,0] >= w+50) | (pts[:,1] < -50) | (pts[:,1] >= h+50)):
-            # still draw; cheap check prevents extreme far-off polys
-            pass
         cv2.line(img, tuple(pts[0]), tuple(pts[1]), color, thickness, cv2.LINE_AA)
         cv2.line(img, tuple(pts[1]), tuple(pts[2]), color, thickness, cv2.LINE_AA)
         cv2.line(img, tuple(pts[2]), tuple(pts[0]), color, thickness, cv2.LINE_AA)
     return img
+
+def _decode_gender(g):
+    # Handle np.bytes_, bytes, numpy scalars, etc.
+    if isinstance(g, (bytes, np.bytes_)):
+        g = g.decode("utf-8")
+    if isinstance(g, np.ndarray):
+        g = g.item()
+    return str(g)
 
 def main():
     ap = argparse.ArgumentParser(description="NPZ mesh overlay (SMPL)")
@@ -104,6 +108,9 @@ def main():
     ap.add_argument("--pose_is_smplx", action="store_true", help="If pose_cam is 165D SMPL-X, convert to SMPL")
     ap.add_argument("--use_renderer", action="store_true", help="Use pyrd Renderer if available")
     ap.add_argument("--wire_step", type=int, default=10, help="Draw every k-th triangle in wireframe fallback")
+    ap.add_argument("--save_individual", action="save_const", const=True,
+                    help="Save per-frame overlays mirroring seq/seq_frame layout instead of a grid")
+    ap.add_argument("--suffix", default="_mesh", help="Suffix to append before .png when saving per-frame")
     args = ap.parse_args()
 
     random.seed(args.seed)
@@ -112,16 +119,22 @@ def main():
     z, imgnames = load_npz(args.npz)
     N = len(imgnames)
     scene = args.scene or args.npz.stem.replace("_6fps","")
-    out_dir = args.out / scene
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_scene_root = args.out / scene
+    out_scene_root.mkdir(parents=True, exist_ok=True)
     print(f"[INFO] NPZ={args.npz.name} N={N} scene={scene}")
 
-    # Load SMPL (neutral by default)
+    # Load SMPL (gender = first entry if present, else neutral)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if "gender" in z.files and len(z["gender"]) > 0:
+        g0 = _decode_gender(z["gender"][0])
+        gender = g0 if g0 in ("neutral","male","female") else "neutral"
+    else:
+        gender = "neutral"
+
     smpl_model = smplx.create(
         str(SMPL_MODEL_PATH),
         model_type="smpl",
-        gender=z["gender"][0],
+        gender=gender,
         ext="npz",
         num_betas=10
     ).to(device)
@@ -133,17 +146,20 @@ def main():
     trans    = z["trans_cam"]         # (N,3)
     K_all    = z["cam_int"]           # (N,3,3)
 
-    # Random sample
+    # Sample indices
     K = min(args.n, N)
     idxs = random.sample(range(N), K) if N > K else list(range(N))
+
+    # Renderer cache to avoid re-creating per frame
+    renderer_cache = {}  # key: (w,h,int(K[0,0])) -> Renderer
 
     tiles = []
     for i in idxs:
         # paths like seq/seq_frame.png
-        img_path = Path(args.base30) / scene / "png" / imgnames[i]
+        img_rel = Path(imgnames[i])
+        img_path = Path(args.base30) / scene / "png" / img_rel
         img = cv2.imread(str(img_path), cv2.IMREAD_COLOR)
         if img is None:
-            # red placeholder
             img = 255*np.ones((720, 1280, 3), dtype=np.uint8)
             cv2.putText(img, "MISSING", (40, 360), cv2.FONT_HERSHEY_SIMPLEX, 2, (0,0,255), 3)
         if args.rotate90:
@@ -164,42 +180,59 @@ def main():
         Kmat = K_all[i]
 
         if args.use_renderer and RENDERER_OK:
-            # High-quality render using pyrd
             h, w = img.shape[:2]
-            focal = Kmat[0,0]  # approx, pyrd wants focal length in px for a pinhole cam
-            renderer = Renderer(focal_length=focal, img_w=w, img_h=h, faces=faces)
-            rgb = img[:, :, ::-1].copy()  # BGR->RGB for renderer
+            focal = float(Kmat[0,0])
+            key = (w, h, int(round(focal)))
+            if key not in renderer_cache:
+                renderer_cache[key] = Renderer(focal_length=focal, img_w=w, img_h=h, faces=faces)
+            renderer = renderer_cache[key]
+            rgb = img[:, :, ::-1].copy()  # BGR->RGB
             front = renderer.render_front_view(verts_cam[None, ...], bg_img_rgb=rgb)
             out_img = front[:, :, ::-1]   # back to BGR
         else:
-            # Fallback: project & draw wireframe
-            uv = project_pts(Kmat, verts_cam)  # (V,2)
+            uv = project_pts(Kmat, verts_cam)
             out_img = img.copy()
             overlay_wireframe(out_img, uv, faces, color=(0,255,255), step=args.wire_step, thickness=1)
 
         # label
         tail = os.path.join(*img_path.parts[-2:])
         cv2.putText(out_img, tail, (10, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 1, cv2.LINE_AA)
-        tiles.append(out_img)
 
-    # Make a grid
-    grid_w = int(np.ceil(np.sqrt(len(tiles))))
-    grid_h = int(np.ceil(len(tiles) / grid_w))
-    h0, w0 = tiles[0].shape[:2]
-    tiles = [cv2.resize(t, (w0, h0), interpolation=cv2.INTER_AREA) for t in tiles]
+        if args.save_individual:
+            # Mirror the image layout: out/<scene>/png/<seq>/<seq>_<frame>_mesh.png
+            out_dir = out_scene_root / "png" / img_rel.parent.name
+            out_dir.mkdir(parents=True, exist_ok=True)
+            stem = img_rel.stem + args.suffix  # <seq>_<frame>_mesh
+            cv2.imwrite(str(out_dir / f"{stem}.png"), out_img)
+        else:
+            tiles.append(out_img)
 
-    rows = []
-    for r in range(grid_h):
-        row_imgs = tiles[r*grid_w:(r+1)*grid_w]
-        if not row_imgs: break
-        while len(row_imgs) < grid_w:
-            row_imgs.append(255*np.ones_like(tiles[0]))
-        rows.append(cv2.hconcat(row_imgs))
-    grid = cv2.vconcat(rows)
+    if not args.save_individual:
+        # Make a grid
+        if not tiles:
+            print("[WARN] No tiles to grid (maybe images missing?)")
+            return
+        grid_w = int(np.ceil(np.sqrt(len(tiles))))
+        grid_h = int(np.ceil(len(tiles) / grid_w))
+        h0, w0 = tiles[0].shape[:2]
+        tiles = [cv2.resize(t, (w0, h0), interpolation=cv2.INTER_AREA) for t in tiles]
 
-    out_img = out_dir / f"{scene}_meshcheck_{len(tiles)}.png"
-    cv2.imwrite(str(out_img), grid)
-    print(f"[DONE] wrote {out_img}")
+        rows = []
+        for r in range(grid_h):
+            row_imgs = tiles[r*grid_w:(r+1)*grid_w]
+            if not row_imgs: break
+            while len(row_imgs) < grid_w:
+                rows.append(cv2.hconcat(row_imgs + [255*np.ones_like(tiles[0])]*(grid_w-len(row_imgs))))
+                break
+            if len(row_imgs) == grid_w:
+                rows.append(cv2.hconcat(row_imgs))
+        grid = cv2.vconcat(rows)
+
+        out_img = out_scene_root / f"{scene}_meshcheck_{len(tiles)}.png"
+        cv2.imwrite(str(out_img), grid)
+        print(f"[DONE] wrote {out_img}")
+    else:
+        print(f"[DONE] wrote per-frame overlays under: {out_scene_root}/png/")
 
 if __name__ == "__main__":
     main()
