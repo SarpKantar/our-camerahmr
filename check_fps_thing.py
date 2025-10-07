@@ -104,6 +104,7 @@ def main():
     for i in idxs:
         img_path = str(full_paths[i])
         img = cv2.imread(img_path, cv2.IMREAD_COLOR)
+        img = cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE)
         if img is None:
             # red placeholder for missing
             img = 255 * np.ones((256, 256, 3), dtype=np.uint8)
