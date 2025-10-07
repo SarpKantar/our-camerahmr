@@ -109,7 +109,7 @@ def main():
     ap.add_argument("--use_renderer", action="store_true", help="Use pyrd Renderer if available")
     ap.add_argument("--wire_step", type=int, default=10, help="Draw every k-th triangle in wireframe fallback")
     ap.add_argument("--save_individual", action="save_const", const=True,
-                    help="Save per-frame overlays mirroring seq/seq_frame layout instead of a grid")
+                help="Save per-frame overlays mirroring seq/seq_frame layout instead of a grid")
     ap.add_argument("--suffix", default="_mesh", help="Suffix to append before .png when saving per-frame")
     args = ap.parse_args()
 
