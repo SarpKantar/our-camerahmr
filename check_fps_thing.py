@@ -26,19 +26,27 @@ def load_npz(npz_path: Path):
         imgnames = z['imgnames']
     else:
         raise KeyError("NPZ must contain 'imgname' or 'imgnames'")
-
     if imgnames.dtype.kind == "S":
         imgnames_py = [x.decode("utf-8") for x in imgnames.tolist()]
     else:
         imgnames_py = [str(x) for x in imgnames.tolist()]
     return z, imgnames_py
 
-# ---------- SMPL helpers ----------
+# ---------- helpers ----------
 def to_torch(x, device):
     if isinstance(x, np.ndarray):
         return torch.from_numpy(x).float().to(device)
     return x.to(device)
 
+def ensure_u8_contig(img: np.ndarray) -> np.ndarray:
+    """Make sure array is uint8 and C-contiguous for OpenCV drawing/saving."""
+    if img.dtype != np.uint8:
+        img = np.clip(img, 0, 255).astype(np.uint8)
+    if not img.flags['C_CONTIGUOUS']:
+        img = np.ascontiguousarray(img)
+    return img
+
+# ---------- SMPL helpers ----------
 def smpl_from_params(model, pose_cam, betas, trans_cam, device):
     """
     pose_cam: (72,) SMPL axis-angle (global 3 + body 69)
@@ -56,10 +64,7 @@ def smpl_from_params(model, pose_cam, betas, trans_cam, device):
     return verts, joints
 
 def smpl_pose_from_smplx(pose_x):
-    """
-    Convert SMPL-X 165D → SMPL 72D (drop hands/face/eyes, pad 2 extra body joints with 0).
-    pose_x: (165,)
-    """
+    """Convert SMPL-X 165D → SMPL 72D (drop hands/face/eyes, pad 2 extra body joints with 0)."""
     smpl = np.zeros((72,), dtype=np.float32)
     smpl[:3]      = pose_x[:3]          # global
     smpl[3:3+63]  = pose_x[3:66]        # body 21*3
@@ -74,11 +79,7 @@ def project_pts(cam_int_3x3, pts_cam):
     return uv[:, :2]
 
 def overlay_wireframe(img, uv, faces, color=(0,255,255), step=10, thickness=1):
-    """
-    Draw every 'step'-th triangle as wireframe for speed.
-    uv: (V,2), faces: (F,3)
-    """
-    h, w = img.shape[:2]
+    """Draw every 'step'-th triangle as wireframe for speed."""
     uv_i = uv.astype(np.int32)
     for fi in range(0, faces.shape[0], step):
         f = faces[fi]
@@ -109,7 +110,7 @@ def main():
     ap.add_argument("--use_renderer", action="store_true", help="Use pyrd Renderer if available")
     ap.add_argument("--wire_step", type=int, default=10, help="Draw every k-th triangle in wireframe fallback")
     ap.add_argument("--save_individual", action="store_true",
-                help="Save per-frame overlays mirroring seq/seq_frame layout instead of a grid")
+                    help="Save per-frame overlays mirroring seq/seq_frame layout instead of a grid")
     ap.add_argument("--suffix", default="_mesh", help="Suffix to append before .png when saving per-frame")
     args = ap.parse_args()
 
@@ -160,7 +161,7 @@ def main():
         img_path = Path(args.base30) / scene / "png" / img_rel
         img = cv2.imread(str(img_path), cv2.IMREAD_COLOR)
         if img is None:
-            img = 255*np.ones((720, 1280, 3), dtype=np.uint8)
+            img = np.full((720, 1280, 3), 255, dtype=np.uint8)
             cv2.putText(img, "MISSING", (40, 360), cv2.FONT_HERSHEY_SIMPLEX, 2, (0,0,255), 3)
         if args.rotate90:
             img = cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE)
@@ -188,11 +189,14 @@ def main():
             renderer = renderer_cache[key]
             rgb = img[:, :, ::-1].copy()  # BGR->RGB
             front = renderer.render_front_view(verts_cam[None, ...], bg_img_rgb=rgb)
-            out_img = front[:, :, ::-1]   # back to BGR
+            out_img = front[:, :, ::-1].copy()  # back to BGR + contiguous
         else:
             uv = project_pts(Kmat, verts_cam)
             out_img = img.copy()
             overlay_wireframe(out_img, uv, faces, color=(0,255,255), step=args.wire_step, thickness=1)
+
+        # ensure cv2-friendly buffer
+        out_img = ensure_u8_contig(out_img)
 
         # label
         tail = os.path.join(*img_path.parts[-2:])
@@ -203,7 +207,7 @@ def main():
             out_dir = out_scene_root / "png" / img_rel.parent.name
             out_dir.mkdir(parents=True, exist_ok=True)
             stem = img_rel.stem + args.suffix  # <seq>_<frame>_mesh
-            cv2.imwrite(str(out_dir / f"{stem}.png"), out_img)
+            cv2.imwrite(str(out_dir / f"{stem}.png"), ensure_u8_contig(out_img))
         else:
             tiles.append(out_img)
 
@@ -216,17 +220,15 @@ def main():
         grid_h = int(np.ceil(len(tiles) / grid_w))
         h0, w0 = tiles[0].shape[:2]
         tiles = [cv2.resize(t, (w0, h0), interpolation=cv2.INTER_AREA) for t in tiles]
-
         rows = []
         for r in range(grid_h):
             row_imgs = tiles[r*grid_w:(r+1)*grid_w]
             if not row_imgs: break
             while len(row_imgs) < grid_w:
-                rows.append(cv2.hconcat(row_imgs + [255*np.ones_like(tiles[0])]*(grid_w-len(row_imgs))))
-                break
-            if len(row_imgs) == grid_w:
-                rows.append(cv2.hconcat(row_imgs))
+                row_imgs.append(np.full_like(tiles[0], 255))
+            rows.append(cv2.hconcat(row_imgs))
         grid = cv2.vconcat(rows)
+        grid = ensure_u8_contig(grid)
 
         out_img = out_scene_root / f"{scene}_meshcheck_{len(tiles)}.png"
         cv2.imwrite(str(out_img), grid)
