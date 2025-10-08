@@ -167,8 +167,7 @@ def main():
             cv2.putText(img, "MISSING", (30, 130), cv2.FONT_HERSHEY_SIMPLEX, 1, (0,0,255), 2)
         else:
             # optional scene-specific rotation
-            if 'closeup' in scene:
-                img = cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE)
+         
             img = draw_kps(img, kps[i], radius=args.radius)
 
         # label tail like seq/seq_000123.png
