@@ -31,7 +31,7 @@ class DataModule(pl.LightningDataModule):
             return
         try:
             num = 20
-            mode = "patch"
+            mode = "full"
             out_dir = "logs/debug_overlays/" + self.cfg.exp_name
             # Works with DatasetTrain or ConcatDataset transparently
             save_overlays(self.train_dataset, out_dir=out_dir, num=num, mode=mode, seed=0)
