@@ -132,7 +132,7 @@ def main():
             continue
         if frame_filter is not None and frame not in frame_filter:
             continue
-        full = base30 / scene / "png" / rel
+        full = base30 / scene / rel
         records.append((i, rel, full, seq, frame))
 
     if not records:
