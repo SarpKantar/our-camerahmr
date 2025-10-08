@@ -76,7 +76,7 @@ DATASET_FILES = [
         
         
         # bedlam single scene training 30 fps 
-        'closeup-suburba-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels-pck02-7-new/20221011_1_250_batch01hand_closeup_suburb_a_6fps.npz'),
+        'closeup-suburba-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels-pck01-7-new/20221011_1_250_batch01hand_closeup_suburb_a_6fps.npz'),
         'closeup-suburbb-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels-pck01-7-new/20221011_1_250_batch01hand_closeup_suburb_b_6fps.npz'),
         'closeup-suburbc-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels-pck01-7-new/20221011_1_250_batch01hand_closeup_suburb_c_6fps.npz'),
         'closeup-suburbd-bbox44': os.path.join(base_dir, 'data/training-labels/bedlam-labels-pck01-7-new/20221011_1_250_batch01hand_closeup_suburb_d_6fps.npz'),
