@@ -8,6 +8,8 @@ import cv2
 # adjust these import paths to match your project layout
 from core.datasets.dataset_train import DatasetTrain
 
+from ..configs import DATASET_FOLDERS 
+
 def _draw_kps(img, kps2d, radius=2, thickness=-1, color=(0,255,0)):
     if kps2d is None:
         return img
@@ -50,7 +52,7 @@ def save_overlays(dataset, out_dir, num=20, mode="patch", seed=0, radius=2):
 
         # Determine per-item label (prefer what's in the sample)
         item_label = item.get('dataset', global_label)
-
+        
         if mode == "patch":
             img = item['img_disp'].copy()
             kps = item['keypoints_2d']
@@ -62,8 +64,9 @@ def save_overlays(dataset, out_dir, num=20, mode="patch", seed=0, radius=2):
             kps = item['orig_keypoints_2d']
 
         # Optional rotate for "closeup" scenes; comment out if not needed
-        # if "closeup" in item['imgname']:
-        #     img = cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE)
+        if '30fps' in DATASET_FOLDERS['closeup-suburba-bbox44']:
+            if "closeup" in item['imgname']:
+                img = cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE)
 
         img = _draw_kps(img, kps, radius=radius)
 
