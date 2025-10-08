@@ -26,6 +26,7 @@ class DataModule(pl.LightningDataModule):
         
     @rank_zero_only
     def _maybe_save_overlays_once(self):
+        #test
         """Optionally dump a few overlays at startup to sanity-check the data."""
         if self.train_dataset is None:
             return
