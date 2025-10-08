@@ -5,6 +5,7 @@ import pytorch_lightning as pl
 from yacs.config import CfgNode
 from .dataset_train import DatasetTrain
 from .dataset_val import DatasetVal
+from .overlay import save_overlays 
 
 class DataModule(pl.LightningDataModule):
 
@@ -21,6 +22,22 @@ class DataModule(pl.LightningDataModule):
     def setup(self, stage: Optional[str] = None):
         self.train_dataset = self.train_dataset_prepare()
         self.val_dataset = self.val_dataset_prepare()
+        self._maybe_save_overlays_once()
+        
+    @rank_zero_only
+    def _maybe_save_overlays_once(self):
+        """Optionally dump a few overlays at startup to sanity-check the data."""
+        if self.train_dataset is None:
+            return
+        try:
+            num = 20
+            mode = "patch"
+            out_dir = "logs/debug_overlays/" + self.cfg.exp_name
+            # Works with DatasetTrain or ConcatDataset transparently
+            save_overlays(self.train_dataset, out_dir=out_dir, num=num, mode=mode, seed=0)
+        except Exception as e:
+            # don't crash training if debug overlay fails
+            print(f"[OVERLAY WARN] Could not save overlays: {e}")
 
     def train_dataset_prepare(self):
         if self.cfg.DATASETS.DATASETS_AND_RATIOS:
