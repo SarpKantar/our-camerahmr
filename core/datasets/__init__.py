@@ -24,7 +24,6 @@ class DataModule(pl.LightningDataModule):
         self.val_dataset = self.val_dataset_prepare()
         self._maybe_save_overlays_once()
         
-    @rank_zero_only
     def _maybe_save_overlays_once(self):
         #test
         """Optionally dump a few overlays at startup to sanity-check the data."""
