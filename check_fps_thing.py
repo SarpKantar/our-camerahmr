@@ -112,6 +112,10 @@ def main():
     for i in idxs:
         img_path = str(full_paths[i])
         img = cv2.imread(img_path, cv2.IMREAD_COLOR)
+        
+        if 'closeup' in scene:
+            img = cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE)
+            
         if img is None:
             img = 255 * np.ones((256, 256, 3), dtype=np.uint8)
             cv2.putText(img, "MISSING", (30, 130), cv2.FONT_HERSHEY_SIMPLEX, 1, (0,0,255), 2)
